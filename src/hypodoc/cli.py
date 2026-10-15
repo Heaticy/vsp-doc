@@ -33,13 +33,12 @@ def main(version: Annotated[bool, typer.Option("--version", is_eager=True)] = Fa
 @app.command("init")
 def init_document(
     output: Annotated[Path, typer.Argument(help="New Markdown file; existing files are never overwritten.")],
-    template: Annotated[str, typer.Option(help="document, article, handout, assignment, notice, sheet, project, notes, report, slides, slides-short, review, cheatsheet")] = "document",
+    template: Annotated[str, typer.Option(help=", ".join(starter.TEMPLATES))] = "document",
     theme: Annotated[str | None, typer.Option(help="Optional compatible theme.")] = None,
-    school_cover: Annotated[str | None, typer.Option(help="standard or diagonal (theme school)")] = None,
 ) -> None:
     """Create a ready-to-edit source file from an installed template."""
     try:
-        target = starter.create(output, template, theme, school_cover)
+        target = starter.create(output, template, theme)
     except (OSError, ValueError, themes_module.ThemeError) as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(1) from exc
@@ -49,8 +48,8 @@ def init_document(
 @app.command("themes")
 def list_themes() -> None:
     """List themes and supported document profiles."""
-    for name, details in themes_module.THEME_REGISTRY.items():
-        typer.echo(f"{name}: {', '.join(details['profiles'])}")
+    for name, profiles in themes_module.THEME_REGISTRY.items():
+        typer.echo(f"{name}: {', '.join(profiles)}")
 
 
 @app.command("doctor")
@@ -103,14 +102,12 @@ def convert(
             ),
         ),
     ] = None,
-    school_cover: Annotated[str | None, typer.Option(help="standard or diagonal (theme school)")] = None,
 ) -> None:
     """Convert HypoDoc Markdown to a standalone LaTeX document."""
 
     try:
         convert_module.convert_markdown(
             input_path, output or input_path.with_suffix(".tex"), theme=theme, answer_mode=answer_mode,
-            school_cover=school_cover,
         )
     except convert_module.ConversionError as exc:
         typer.echo(str(exc), err=True)
@@ -172,7 +169,6 @@ def build(
             help="Allow missing local assets to render as explicit PDF placeholders.",
         ),
     ] = False,
-    school_cover: Annotated[str | None, typer.Option(help="standard or diagonal (theme school)")] = None,
     strict: Annotated[bool, typer.Option(help="Fail on overflow or missing glyphs; preserve existing output.")] = False,
     json_output: Annotated[bool, typer.Option("--json", help="Machine-readable result and warnings.")] = False,
 ) -> None:
@@ -186,7 +182,7 @@ def build(
             theme=theme,
             answer_mode=answer_mode,
             allow_placeholders=allow_placeholders,
-            school_cover=school_cover, strict=strict,
+            strict=strict,
         )
     except (build_module.BuildError, convert_module.ConversionError) as exc:
         if json_output:

@@ -6,7 +6,6 @@ layout: handout
 theme: ink-paper
 course: 课程名称
 date: "2026"
-number_headings: false
 ---
 
 ::: {.info title="提交信息"}

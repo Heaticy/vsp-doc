@@ -19,12 +19,8 @@ DEFAULT_DOCUMENT_TYPE = "book"
 SUPPORTED_DOCUMENT_TYPES = ("book", "article", "beamer")
 DEFAULT_LAYOUT = "standard"
 SUPPORTED_LAYOUTS = ("standard", "cheatsheet", "handout", "sheet")
-DEFAULT_BEAMER_PALETTE = "red"
-SUPPORTED_BEAMER_PALETTES = ("red", "blue", "yellow", "gray", "mono")
 DEFAULT_BEAMER_ASPECTRATIO = "169"
 SUPPORTED_BEAMER_ASPECTRATIOS = ("43", "54", "149", "1610", "169", "32")
-DEFAULT_BEAMER_FOOTLINE = "full"
-SUPPORTED_BEAMER_FOOTLINES = ("full", "page", "none")
 
 @dataclass(frozen=True)
 class DocumentOptions(Mapping[str, str]):
@@ -32,17 +28,14 @@ class DocumentOptions(Mapping[str, str]):
 
     The mapping interface keeps this object convenient for tests and callers
     that prefer dictionary-like access while preserving named attributes for
-    the public options. Beamer-only options are present in the mapping only
-    when ``document_type`` resolves to ``beamer``.
+    the public options. ``aspectratio`` is present in the mapping only when
+    ``document_type`` resolves to ``beamer``.
     """
 
     answer_mode: str = DEFAULT_ANSWER_MODE
     document_type: str = DEFAULT_DOCUMENT_TYPE
     layout: str = DEFAULT_LAYOUT
-    palette: str | None = None
     aspectratio: str | None = None
-    footline: str | None = None
-    logo: str | None = None
 
     def __getitem__(self, key: str) -> str | None:
         if key == "answer_mode":
@@ -51,15 +44,8 @@ class DocumentOptions(Mapping[str, str]):
             return self.document_type
         if key == "layout":
             return self.layout
-        if self.document_type == "beamer":
-            if key == "palette":
-                return self.palette
-            if key == "aspectratio":
-                return self.aspectratio
-            if key == "footline":
-                return self.footline
-            if key == "logo":
-                return self.logo
+        if self.document_type == "beamer" and key == "aspectratio":
+            return self.aspectratio
         raise KeyError(key)
 
     def __iter__(self) -> Iterator[str]:
@@ -67,15 +53,10 @@ class DocumentOptions(Mapping[str, str]):
         yield "document_type"
         yield "layout"
         if self.document_type == "beamer":
-            yield "palette"
             yield "aspectratio"
-            yield "footline"
-            yield "logo"
 
     def __len__(self) -> int:
-        if self.document_type == "beamer":
-            return 7
-        return 3
+        return 4 if self.document_type == "beamer" else 3
 
 
 def valid_answer_modes() -> tuple[str, ...]:
@@ -96,22 +77,10 @@ def valid_layouts() -> tuple[str, ...]:
     return SUPPORTED_LAYOUTS
 
 
-def valid_beamer_palettes() -> tuple[str, ...]:
-    """Return supported Beamer palette presets."""
-
-    return SUPPORTED_BEAMER_PALETTES
-
-
 def valid_beamer_aspectratios() -> tuple[str, ...]:
     """Return supported Beamer aspect ratios."""
 
     return SUPPORTED_BEAMER_ASPECTRATIOS
-
-
-def valid_beamer_footlines() -> tuple[str, ...]:
-    """Return supported Beamer footline presets."""
-
-    return SUPPORTED_BEAMER_FOOTLINES
 
 
 def validate_answer_mode(answer_mode: str) -> str:
@@ -164,19 +133,6 @@ def validate_layout(layout: str) -> str:
     )
 
 
-def validate_beamer_palette(palette: str) -> str:
-    """Normalize and validate a Beamer palette preset."""
-
-    normalized = palette.strip().lower()
-    if normalized in SUPPORTED_BEAMER_PALETTES:
-        return normalized
-
-    supported = ", ".join(SUPPORTED_BEAMER_PALETTES)
-    raise DocumentOptionsError(
-        f"Unsupported palette: {palette!r}. Use one of: {supported}."
-    )
-
-
 def validate_beamer_aspectratio(aspectratio: str) -> str:
     """Normalize and validate a Beamer aspect ratio option."""
 
@@ -187,19 +143,6 @@ def validate_beamer_aspectratio(aspectratio: str) -> str:
     supported = ", ".join(SUPPORTED_BEAMER_ASPECTRATIOS)
     raise DocumentOptionsError(
         f"Unsupported aspectratio: {aspectratio!r}. Use one of: {supported}."
-    )
-
-
-def validate_beamer_footline(footline: str) -> str:
-    """Normalize and validate a Beamer footline preset."""
-
-    normalized = footline.strip().lower()
-    if normalized in SUPPORTED_BEAMER_FOOTLINES:
-        return normalized
-
-    supported = ", ".join(SUPPORTED_BEAMER_FOOTLINES)
-    raise DocumentOptionsError(
-        f"Unsupported footline: {footline!r}. Use one of: {supported}."
     )
 
 
@@ -272,7 +215,6 @@ def _resolve_beamer_options(
     if document_type != "beamer":
         return {}
 
-    frontmatter_palette = optional_scalar(metadata, "palette")
     frontmatter_aspectratio = optional_scalar(metadata, "aspectratio")
     frontmatter_size = optional_scalar(metadata, "size")
     size_aliases = {"16:9": "169", "4:3": "43", "16:10": "1610", "5:4": "54", "14:9": "149", "3:2": "32"}
@@ -283,23 +225,11 @@ def _resolve_beamer_options(
         if frontmatter_aspectratio is not None and frontmatter_aspectratio != alias:
             raise DocumentOptionsError("size and aspectratio describe conflicting slide ratios.")
         frontmatter_aspectratio = alias
-    frontmatter_footline = optional_scalar(metadata, "footline")
 
     return {
-        "palette": (
-            DEFAULT_BEAMER_PALETTE
-            if frontmatter_palette is None
-            else validate_beamer_palette(frontmatter_palette)
-        ),
         "aspectratio": (
             DEFAULT_BEAMER_ASPECTRATIO
             if frontmatter_aspectratio is None
             else validate_beamer_aspectratio(frontmatter_aspectratio)
         ),
-        "footline": (
-            DEFAULT_BEAMER_FOOTLINE
-            if frontmatter_footline is None
-            else validate_beamer_footline(frontmatter_footline)
-        ),
-        "logo": optional_scalar(metadata, "logo"),
     }

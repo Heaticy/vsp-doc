@@ -4,8 +4,6 @@ subtitle: 对象、范围或当前状态
 profile: article
 layout: sheet
 theme: plain
-orientation: portrait
-number_headings: false
 ---
 
 在这里交代本次事项及文书用途。正文、列表、表格和图片可以自然交替，不要求固定栏目或单页。

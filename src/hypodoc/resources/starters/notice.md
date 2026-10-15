@@ -4,7 +4,6 @@ subtitle: 本次活动安排
 profile: article
 layout: handout
 theme: plain
-number_headings: false
 ---
 
 ::: {.info title="活动信息"}

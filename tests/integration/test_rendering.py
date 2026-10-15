@@ -13,7 +13,7 @@ def source(tmp_path, body, meta="profile: article\ntheme: plain"):
     return path
 
 
-@pytest.mark.parametrize("profile,theme", [("article", "plain"), ("beamer", "minimal")])
+@pytest.mark.parametrize("profile,theme", [("article", "plain"), ("beamer", "simple")])
 def test_content_math_code_tables_and_image_survive_build(tmp_path, repo_root, profile, theme):
     assets = tmp_path / "assets"
     assets.mkdir()

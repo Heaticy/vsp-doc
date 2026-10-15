@@ -6,13 +6,13 @@ from hypodoc import build, convert, starter
 from hypodoc.pdf_evidence import extract_text
 
 
-@pytest.mark.parametrize("template", ["handout", "notice", "assignment"])
+@pytest.mark.parametrize("template", ["notice", "assignment"])
 def test_native_handout_build(tmp_path, template):
     source = starter.create(tmp_path / "doc.md", template)
     result = build.build_pdf(source, tmp_path / "doc.pdf", strict=True)
     assert not result.diagnostics
     text = extract_text(result.output_path)
-    assert {"handout": "主要内容", "notice": "活动安排", "assignment": "提交要求"}[template] in text
+    assert {"notice": "活动安排", "assignment": "提交要求"}[template] in text
 
 
 @pytest.mark.parametrize("body", [
@@ -37,7 +37,7 @@ def test_code_is_not_reinterpreted_as_layout(tmp_path):
 
 
 def test_bold_is_accented_without_new_inline_syntax(tmp_path):
-    source = starter.create(tmp_path / "doc.md", "handout")
+    source = starter.create(tmp_path / "doc.md", "notice")
     source.write_text(source.read_text() + "\nNormalMarker **BoldMarker**\n")
     target = tmp_path / "doc.tex"
     convert.convert_markdown(source, target)

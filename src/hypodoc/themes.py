@@ -12,59 +12,27 @@ class ThemeError(ValueError):
 
 
 DEFAULT_THEME = "plain"
+DEFAULT_SLIDES_THEME = "simple"
+SLIDE_THEMES = ("school", "academic", "lecture", "pitch", "simple", "nature", "ink", "dark")
 THEME_REGISTRY = {
-    "ink-paper": {"latex_theme": "ink-paper", "profiles": ("article",)},
-    "course-notes": {"latex_theme": "course-notes", "profiles": ("book", "article")},
-    "professional-doc": {"latex_theme": "professional-doc", "profiles": ("book", "article")},
-    "plain": {
-        "latex_theme": "plain",
-        "profiles": ("book", "article", "beamer"),
-    },
-    "classic-readable": {
-        "latex_theme": "classic-readable",
-        "profiles": ("book", "article"),
-    },
-    "tech-minimal": {
-        "latex_theme": "tech-minimal",
-        "profiles": ("book", "article"),
-    },
-    "warm-handbook": {
-        "latex_theme": "warm-handbook",
-        "profiles": ("book", "article"),
-    },
-    "academic-clean": {
-        "latex_theme": "academic-clean",
-        "profiles": ("book", "article"),
-    },
-    # Beamer-only themes; no longform style packages exist for them yet.
-    "shanghaitech": {
-        "latex_theme": "shanghaitech",
-        "profiles": ("beamer",),
-    },
-    "minimal": {
-        "latex_theme": "minimal",
-        "profiles": ("beamer",),
-    },
-    "glass": {
-        "latex_theme": "glass",
-        "profiles": ("beamer",),
-    },
-    "school": {"latex_theme": "school", "profiles": ("beamer",)},
-    "simple": {"latex_theme": "simple", "profiles": ("beamer",)},
-    "nature": {"latex_theme": "nature", "profiles": ("beamer",)},
+    "plain": ("book", "article"),
+    "classic-readable": ("book", "article"),
+    "tech-minimal": ("book", "article"),
+    "warm-handbook": ("book", "article"),
+    "course-notes": ("book", "article"),
+    "professional-doc": ("book", "article"),
+    "ink-paper": ("article",),
+    **{name: ("beamer",) for name in SLIDE_THEMES},
 }
 
-PACKAGED_SLIDE_THEMES = frozenset({"school", "simple", "nature"})
 
 def valid_theme_ids(document_type: str | None = None) -> tuple[str, ...]:
-    """Return all supported public theme IDs."""
+    """Return supported theme IDs in registry order."""
 
     return tuple(
-        sorted(
-            theme_id
-            for theme_id, config in THEME_REGISTRY.items()
-            if document_type is None or document_type in config["profiles"]
-        )
+        theme_id
+        for theme_id, profiles in THEME_REGISTRY.items()
+        if document_type is None or document_type in profiles
     )
 
 
@@ -73,8 +41,7 @@ def validate_theme_id(theme_id: str, document_type: str | None = None) -> str:
 
     normalized = theme_id.strip()
     if normalized in THEME_REGISTRY and (
-        document_type is None
-        or document_type in THEME_REGISTRY[normalized]["profiles"]
+        document_type is None or document_type in THEME_REGISTRY[normalized]
     ):
         return normalized
 
@@ -101,5 +68,5 @@ def resolve_theme(
     except ConfigurationError as exc:
         raise ThemeError(str(exc)) from exc
     if theme_id is None:
-        return DEFAULT_THEME
+        return DEFAULT_SLIDES_THEME if document_type == "beamer" else DEFAULT_THEME
     return validate_theme_id(theme_id, document_type)

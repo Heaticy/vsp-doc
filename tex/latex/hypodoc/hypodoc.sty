@@ -28,11 +28,7 @@
         \ifstrequal{#1}{warm-handbook}{%
           \RequirePackage{hypodoc-theme-warm-handbook}%
         }{%
-          \ifstrequal{#1}{academic-clean}{%
-            \RequirePackage{hypodoc-theme-academic-clean}%
-          }{%
-            \PackageError{hypodoc}{Unknown theme `#1`}{Supported themes: plain, classic-readable, tech-minimal, warm-handbook, academic-clean.}%
-          }%
+          \PackageError{hypodoc}{Unknown theme `#1`}{Supported themes: plain, classic-readable, tech-minimal, warm-handbook.}%
         }%
       }%
     }%

@@ -1,14 +1,13 @@
 ---
 title: 我的演示
+subtitle: 一句话说明主题
+author: 演讲者
+date: 2026 年
 profile: beamer
 theme: simple
-aspectratio: "169"
-section_dividers: false
-subsection_dividers: false
-strict_structure: true
 ---
 
-# 主题
+# 问题
 
 ### 核心观点
 
@@ -18,6 +17,8 @@ strict_structure: true
 
 - 先给结论，再解释理由。
 - 每页只讲一个重点。
+
+# 方法与结果
 
 ### 方法与证据
 
@@ -29,5 +30,7 @@ strict_structure: true
 
 ### 总结
 
+::: {.summary title="要点"}
 - 重申核心结论。
 - 说明局限和下一步。
+:::

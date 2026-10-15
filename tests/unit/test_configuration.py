@@ -24,14 +24,13 @@ def test_cli_answer_mode_overrides_document(tmp_path):
 @pytest.mark.parametrize("metadata", [
     "profile: invalid", "profile: book\ndocument_type: article",
     "answer_mode: invalid", "layout: invalid", "profile: beamer\naspectratio: invalid",
-    "profile: beamer\npalette: invalid", "profile: beamer\nfootline: invalid",
 ])
 def test_invalid_configuration_fails_early(tmp_path, metadata):
     with pytest.raises(document_options.DocumentOptionsError):
         document_options.resolve_document_options(source(tmp_path, metadata))
 
 
-@pytest.mark.parametrize("profile,theme", [("book", "minimal"), ("beamer", "classic-readable")])
+@pytest.mark.parametrize("profile,theme", [("book", "school"), ("beamer", "classic-readable"), ("beamer", "glass")])
 def test_incompatible_theme_does_not_silently_fall_back(tmp_path, profile, theme):
     path = source(tmp_path, f"profile: {profile}\ntheme: {theme}")
     with pytest.raises(themes.ThemeError):

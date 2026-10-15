@@ -17,11 +17,11 @@ def test_existing_source_is_never_overwritten(tmp_path):
     assert path.read_text() == "my content"
 
 
-def test_school_cover_and_profile_are_validated(tmp_path):
-    with pytest.raises(ValueError):
-        starter.create(tmp_path / "no.md", "slides", "simple", "diagonal")
-    target = starter.create(tmp_path / "yes.md", "slides", "school", "diagonal")
-    assert "school_cover: diagonal" in target.read_text()
+def test_theme_must_match_template_profile(tmp_path):
+    with pytest.raises(ValueError, match="school"):
+        starter.create(tmp_path / "no.md", "document", "school")
+    with pytest.raises(ValueError, match="Choose a template"):
+        starter.create(tmp_path / "no.md", "report")
 
 
 def test_init_cli_defaults_and_build_help(runner, cli_app, tmp_path):

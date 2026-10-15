@@ -13,7 +13,7 @@ FRONT = "---\ntitle: 事务文书\nprofile: article\nlayout: sheet\n---\n\n"
 @pytest.mark.parametrize("orientation", ["portrait", "landscape"])
 def test_native_sheet_build_and_orientation(tmp_path, orientation):
     source = starter.create(tmp_path / "doc.md", "sheet")
-    source.write_text(source.read_text().replace("orientation: portrait", f"orientation: {orientation}"))
+    source.write_text(source.read_text().replace("layout: sheet", f"layout: sheet\norientation: {orientation}"))
     result = build.build_pdf(source, tmp_path / "doc.pdf", strict=True)
     assert not result.diagnostics
     text = extract_text(result.output_path)

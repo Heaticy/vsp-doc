@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
 from pathlib import Path
 import os
 import re
@@ -32,18 +31,6 @@ _OPTION_NAMES = (
 _CONTINUED_TITLE_STYLES = ("subtle", "suffix", "none")
 _HEADING_RE = re.compile(r"^(?P<level>#{1,6})\s+(?P<title>.*?)\s*$")
 _FENCE_RE = re.compile(r"^\s*(```+|~~~+)")
-_BULLET_RE = re.compile(r"^\s*(?:[-+*]|\d+[.)])\s+")
-_IMAGE_ATTR_LINE_RE = re.compile(
-    r"^(?P<indent>\s*)!\[(?P<alt>(?:\\.|[^\]])*)\]"
-    r"\((?P<target>[^)]+)\)\{(?P<attrs>[^}]*)\}(?P<trailing>\s*)$"
-)
-_IMAGE_TOKEN_RE = re.compile(
-    r"!\[(?P<alt>(?:\\.|[^\]])*)\]\((?P<target>[^)]+)\)(?:\{(?P<attrs>[^}]*)\})?"
-)
-_ATTR_RE = re.compile(
-    r"""(?P<name>[A-Za-z_:-][\w:-]*)=(?P<quote>["']?)(?P<value>[^\s"']+)(?P=quote)"""
-)
-_DEFAULT_IMAGE_HEIGHT_CAP = r"0.75\textheight"
 
 
 @dataclass(frozen=True)
@@ -113,8 +100,6 @@ def resolve_slide_options(input_path: Path | str | os.PathLike[str]) -> SlideOpt
 def normalize_slides_markdown(
     input_path_or_text: Path | str | os.PathLike[str],
     options: SlideOptions | Mapping[str, Any] | None = None,
-    *,
-    native: bool = False,
 ) -> NormalizedSlides:
     """Normalize slides Markdown and fail fast on unsafe slide structure."""
 
@@ -123,7 +108,7 @@ def normalize_slides_markdown(
     resolved_options = (
         _coerce_options(options) if options is not None else _options_from_mapping(frontmatter)
     )
-    events = _parse_body(body, resolved_options, native=native)
+    events = _parse_body(body, resolved_options)
     normalized = _render_events(events)
     return NormalizedSlides(normalized)
 
@@ -183,9 +168,7 @@ def _coerce_options(options: SlideOptions | Mapping[str, Any]) -> SlideOptions:
     )
 
 
-def _parse_body(
-    body: str, options: SlideOptions, *, native: bool = False
-) -> list[_Frame | _Heading]:
+def _parse_body(body: str, options: SlideOptions) -> list[_Frame | _Heading]:
     events: list[_Frame | _Heading] = []
     current_frame: _Frame | None = None
     section: str | None = None
@@ -199,7 +182,7 @@ def _parse_body(
         nonlocal current_frame
         if current_frame is None:
             return
-        _validate_frame(current_frame, check_density=not native)
+        _validate_frame(current_frame)
         events.append(current_frame)
         current_frame = None
 
@@ -232,8 +215,7 @@ def _parse_body(
                     title_run_count = 0
                     context_changed = True
                     pending_new_frame = False
-                    if options.section_dividers or native:
-                        events.append(_Heading(level=1, title=title))
+                    events.append(_Heading(level=1, title=title))
                     continue
                 if level == 2:
                     if section is None and options.strict_structure:
@@ -275,7 +257,7 @@ def _parse_body(
             title_run_count += 1
             pending_new_frame = False
 
-        current_frame.lines.append(line if in_fence or native else _rewrite_image_line(line))
+        current_frame.lines.append(line)
 
     if pending_new_frame and current_frame is None:
         if last_title is None or context_changed:
@@ -311,126 +293,9 @@ def _continued_title(title: str, count: int, options: SlideOptions) -> str:
     return f"{title} (continued {count}/{options.frame_title_inheritance_limit})"
 
 
-def _validate_frame(frame: _Frame, *, check_density: bool = True) -> None:
-    nonblank = [line for line in frame.lines if line.strip()]
-    if not nonblank:
+def _validate_frame(frame: _Frame) -> None:
+    if not any(line.strip() for line in frame.lines):
         raise SlidesError(f"Empty frame {frame.title!r} is not allowed.")
-
-    bullet_count = sum(1 for line in nonblank if _BULLET_RE.match(line))
-    char_count = sum(len(line) for line in nonblank)
-    if check_density and (bullet_count > 60 or len(nonblank) > 180 or char_count > 12000):
-        raise SlidesError(f"Overfull frame {frame.title!r} is too large.")
-
-
-def _rewrite_image_line(line: str) -> str:
-    stretch_rewrite = _rewrite_stretch_image_line(line)
-    if stretch_rewrite != line:
-        if stretch_rewrite == stretch_rewrite.lstrip():
-            return f"\\begin{{center}}\n{stretch_rewrite}\n\\end{{center}}"
-        return stretch_rewrite
-    return _rewrite_centered_image_line(line)
-
-
-def _rewrite_stretch_image_line(line: str) -> str:
-    match = _IMAGE_ATTR_LINE_RE.match(line)
-    if match is None:
-        return line
-
-    attrs = _parse_image_attrs(match.group("attrs"))
-    if attrs.get("stretch", "").lower() != "true":
-        return line
-
-    options: list[str] = []
-    width = _percent_graphics_option(attrs.get("width"), r"\textwidth")
-    height = _percent_graphics_option(attrs.get("height"), r"\textheight")
-    if width is not None:
-        options.append(f"width={width}")
-    if height is not None:
-        options.append(f"height={height}")
-
-    option_text = f"[{','.join(options)}]" if options else ""
-    return (
-        f"{match.group('indent')}\\includegraphics{option_text}"
-        f"{{{match.group('target')}}}{match.group('trailing')}"
-    )
-
-
-def _rewrite_centered_image_line(line: str) -> str:
-    if line != line.lstrip():
-        return line
-    tokens = _match_image_only_tokens(line)
-    if tokens is None:
-        return line
-    if len(tokens) == 1 and tokens[0].group("alt").strip():
-        # Keep Pandoc's native caption, but give old/new writers the same
-        # bounding box. Reserve space for the frame title, caption and footer.
-        token = tokens[0]
-        raw_attrs = token.group("attrs") or ""
-        attrs = _parse_image_attrs(raw_attrs)
-        defaults = []
-        if "width" not in attrs:
-            defaults.append("width=100%")
-        if "height" not in attrs:
-            defaults.append("height=65%")
-        if not defaults:
-            return line
-        merged = " ".join([raw_attrs.strip(), *defaults]).strip()
-        image_end = line.rfind("}") if token.group("attrs") is not None else -1
-        if image_end >= 0:
-            image_start = line.rfind("{", 0, image_end)
-            return line[:image_start] + "{" + merged + "}" + line[image_end + 1:]
-        return line.rstrip() + "{" + merged + "}"
-    graphics = "\n".join(_fit_includegraphics(token) for token in tokens)
-    return f"\\begin{{center}}\n{graphics}\n\\end{{center}}"
-
-
-def _match_image_only_tokens(line: str) -> list[re.Match[str]] | None:
-    if not line.startswith("!["):
-        return None
-    tokens = list(_IMAGE_TOKEN_RE.finditer(line))
-    if not tokens:
-        return None
-    position = 0
-    for token in tokens:
-        if line[position : token.start()].strip():
-            return None
-        position = token.end()
-    if line[position:].strip():
-        return None
-    return tokens
-
-
-def _fit_includegraphics(token: re.Match[str]) -> str:
-    attrs = _parse_image_attrs(token.group("attrs") or "")
-    width = attrs.get("width")
-    height = attrs.get("height")
-    width_option = _percent_graphics_option(width, r"\linewidth") or width or r"\linewidth"
-    height_option = (
-        _percent_graphics_option(height, r"\textheight")
-        or height
-        or _DEFAULT_IMAGE_HEIGHT_CAP
-    )
-    return (
-        f"\\includegraphics[width={width_option},height={height_option},keepaspectratio]"
-        f"{{{token.group('target')}}}"
-    )
-
-
-def _parse_image_attrs(text: str) -> dict[str, str]:
-    attrs: dict[str, str] = {}
-    for match in _ATTR_RE.finditer(text):
-        attrs[match.group("name").lower()] = match.group("value")
-    return attrs
-
-
-def _percent_graphics_option(value: str | None, unit: str) -> str | None:
-    if value is None or not value.endswith("%"):
-        return None
-    try:
-        fraction = Decimal(value[:-1]) / Decimal(100)
-    except InvalidOperation:
-        return None
-    return f"{fraction:.2f}{unit}"
 
 
 def _raise_missing_frame_title(section: str | None) -> None:

@@ -7,7 +7,7 @@ def test_sheet_profile_and_presentation_settings(tmp_path):
     source = starter.create(tmp_path / "sheet.md", "sheet")
     assert document_options.resolve_document_options(source).layout == "sheet"
     assert sheets.validate(source, "sheet", "plain") == "portrait"
-    source.write_text(source.read_text().replace("orientation: portrait", "orientation: landscape"))
+    source.write_text(source.read_text().replace("layout: sheet", "layout: sheet\norientation: landscape"))
     assert sheets.validate(source, "sheet", "plain") == "landscape"
     source.write_text(source.read_text().replace("profile: article", "profile: book"))
     with pytest.raises(document_options.DocumentOptionsError, match="article"):

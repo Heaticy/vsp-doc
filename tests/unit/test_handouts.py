@@ -24,7 +24,7 @@ def test_background_export_preserves_foreign_content(tmp_path):
     assert (tmp_path / name).read_bytes() == b"user content"
 
 
-@pytest.mark.parametrize("template", ["handout", "notice", "assignment"])
+@pytest.mark.parametrize("template", ["notice", "assignment"])
 def test_templates_are_semantic_markdown(tmp_path, template):
     path = starter.create(tmp_path / "doc.md", template)
     text = path.read_text()

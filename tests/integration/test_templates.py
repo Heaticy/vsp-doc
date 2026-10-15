@@ -15,10 +15,8 @@ def build(runner, cli_app, source, output, *options):
 
 
 @pytest.mark.parametrize("name,marker", [
-    ("longform", "我的技术文档"), ("project", "项目说明"),
-    ("review", "求函数"), ("cheatsheet", "技术速查表"), ("beamer", "核心观点"),
-    ("notes", "应用数值计算"), ("report", "技术方案说明"),
-    ("article", "一份清晰的技术短文"),
+    ("document", "我的技术文档"), ("review", "求函数"), ("cheatsheet", "技术速查表"),
+    ("slides", "核心观点"), ("notes", "应用数值计算"), ("article", "一份清晰的技术短文"),
 ])
 def test_every_public_template_builds_after_copying_outside_repo(runner, cli_app, templates, tmp_path, name, marker):
     source = tmp_path / f"{name}.md"
@@ -28,8 +26,8 @@ def test_every_public_template_builds_after_copying_outside_repo(runner, cli_app
     assert marker in text
     info = read_pdf_info(output)
     width, height = map(float, re.search(r"([\d.]+) x ([\d.]+)", info["page_size"]).groups())
-    if name == "beamer":
-        assert int(info["pages"]) == 4
+    if name == "slides":
+        assert int(info["pages"]) == 6
         assert width / height == pytest.approx(16 / 9, abs=0.01)
         assert text.index("核心观点") < text.index("方法与证据") < text.rindex("总结")
     else:
@@ -39,9 +37,7 @@ def test_every_public_template_builds_after_copying_outside_repo(runner, cli_app
 
 @pytest.mark.parametrize("profile,theme", [
     ("article", "classic-readable"), ("article", "tech-minimal"),
-    ("article", "warm-handbook"), ("article", "academic-clean"),
-    ("article", "course-notes"), ("article", "professional-doc"),
-    ("beamer", "plain"), ("beamer", "minimal"), ("beamer", "shanghaitech"), ("beamer", "glass"),
+    ("article", "warm-handbook"), ("article", "course-notes"), ("article", "professional-doc"),
 ])
 def test_theme_can_render_real_content(runner, cli_app, tmp_path, profile, theme):
     source = tmp_path / "source.md"

@@ -30,8 +30,6 @@ def frame_titles(markdown: str) -> list[str]:
     ("# Background\n\n### Motivation\n\nA.\n\n# Results\n\n---\n\nNo title.\n", ("frame title", "results")),
     ("---\nprofile: beamer\nframe_title_inheritance_limit: 1\n---\n\n### Topic\n\nA.\n\n---\n\nB.\n\n---\n\nC.\n",
      ("inherit", "limit")),
-    ("### Busy\n\n" + "\n".join(f"- Item {i}: " + "long sentence. " * 8 for i in range(80)) + "\n",
-     ("overfull", "frame")),
 ])
 def test_structure_errors_name_the_problem(tmp_path, markdown, fragments):
     with pytest.raises(SlidesError) as excinfo:
@@ -56,26 +54,9 @@ def test_fenced_code_is_not_structure(tmp_path):
         # Not A Section
         ### Not A Frame
         ---
-        ![Chart](chart.png){width=50% stretch=true}
         ```
 
         After.
         """)
     assert frame_titles(markdown) == ["### Code"]
-    assert "![Chart](chart.png){width=50% stretch=true}" in markdown
-    assert r"\includegraphics" not in markdown
-
-
-@pytest.mark.parametrize("line,expected", [
-    ("![A](a.png){width=50% stretch=true}", r"\includegraphics[width=0.50\textwidth]{a.png}"),
-    ("![](a.png){width=62%}", r"\includegraphics[width=0.62\linewidth,height=0.75\textheight,keepaspectratio]{a.png}"),
-    ("![](a.png)", r"\includegraphics[width=\linewidth,height=0.75\textheight,keepaspectratio]{a.png}"),
-    ("![Chart](a.png){width=50%}", None),
-    ("![](a.png){width=5%} inline icon.", None),
-])
-def test_lone_images_are_fitted_to_the_frame(tmp_path, line, expected):
-    markdown = normalize(tmp_path, f"### Image\n\n{line}\n")
-    if expected is None:
-        assert r"\includegraphics" not in markdown
-    else:
-        assert expected in markdown
+    assert "# Not A Section" in markdown

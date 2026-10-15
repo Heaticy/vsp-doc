@@ -19,7 +19,7 @@ from hypodoc import slide_resources
 from hypodoc import typography
 from hypodoc import handouts
 from hypodoc import sheets
-from hypodoc.configuration import ConfigurationError, load_frontmatter
+from hypodoc.configuration import ConfigurationError
 
 
 class ConversionError(RuntimeError):
@@ -39,7 +39,6 @@ def convert_markdown(
     output_path: Path | str,
     theme: str | None = None,
     answer_mode: str | None = None,
-    school_cover: str | None = None,
     paper: str | None = None,
 ) -> ConversionResult:
     """Convert a HypoDoc Markdown document to LaTeX using Pandoc."""
@@ -68,16 +67,15 @@ def convert_markdown(
     except themes_module.ThemeError as exc:
         raise ConversionError(str(exc)) from exc
 
-    packaged = options.document_type == "beamer" and effective_theme in themes_module.PACKAGED_SLIDE_THEMES
+    slides_deck = options.document_type == "beamer"
     try:
         handouts.validate(source, options.layout, effective_theme)
         sheet_orientation = sheets.validate(source, options.layout, effective_theme)
-        document_style = typography.resolve(source, paper, options.document_type) if options.document_type != "beamer" else None
-        settings = slide_resources.settings(source, school_cover) if packaged else None
-    except ConfigurationError as exc:
+        document_style = None if slides_deck else typography.resolve(source, paper, options.document_type)
+        settings = slide_resources.settings(source) if slides_deck else None
+        slide_options = slides.resolve_slide_options(source) if slides_deck else None
+    except (ConfigurationError, slides.SlidesError) as exc:
         raise ConversionError(str(exc)) from exc
-    if school_cover is not None and effective_theme != "school":
-        raise ConversionError("--school-cover is only supported with theme school.")
 
     pandoc = shutil.which("pandoc")
     if pandoc is None:
@@ -96,9 +94,9 @@ def convert_markdown(
     normalized_source: Path | None = None
     try:
         pandoc_source = source
-        if options.document_type == "beamer":
+        if slides_deck:
             try:
-                normalized_markdown = slides.normalize_slides_markdown(source, native=packaged)
+                normalized_markdown = slides.normalize_slides_markdown(source)
             except slides.SlidesError as exc:
                 raise ConversionError(str(exc)) from exc
 
@@ -112,14 +110,14 @@ def convert_markdown(
         with (
             resources.as_file(
                 resources.files("hypodoc").joinpath(
-                    "resources", "filters", "slides.lua" if packaged else "hypodoc.lua"
+                    "resources", "filters", "slides.lua" if slides_deck else "hypodoc.lua"
                 )
             ) as lua_filter,
             resources.as_file(
                 resources.files("hypodoc").joinpath(
                     "resources",
                     "templates",
-                    "hypodoc-slides.tex" if packaged else _template_name(options.document_type),
+                    "hypodoc-slides.tex" if slides_deck else "hypodoc.tex",
                 )
             ) as template,
         ):
@@ -127,51 +125,34 @@ def convert_markdown(
                 pandoc,
                 str(pandoc_source),
                 "--from=markdown+yaml_metadata_block+fenced_divs+header_attributes"
-                + ("-blank_before_header" if options.document_type == "beamer" else "")
+                + ("-blank_before_header" if slides_deck else "")
                 + ("-native_divs-native_spans" if options.layout in {"handout", "sheet"} else ""),
-                f"--to={_pandoc_writer(options.document_type)}",
+                f"--to={'beamer' if slides_deck else 'latex'}",
                 "--standalone",
                 "--wrap=none",
-                "--no-highlight",
                 f"--template={template}",
                 f"--lua-filter={lua_filter}",
                 f"--metadata=documentclass:{options.document_type}",
                 f"--metadata=layout:{options.layout}",
                 f"--output={temp_path}",
             ]
-            if options.document_type == "beamer":
-                slide_options = slides.resolve_slide_options(source)
-                command.append(f"--metadata=title_page:{str(slide_options.title_page).lower()}")
-                command.extend(
-                    [
-                        "--slide-level=3",
-                        f"--metadata=palette:{options.palette}",
-                        f"--metadata=aspectratio:{options.aspectratio}",
-                        f"--metadata=footline:{options.footline}",
-                    ]
-                )
-                if options.logo is not None:
-                    command.append(f"--metadata=logo:{options.logo}")
-                if packaged:
-                    try:
-                        asset_dir = slide_resources.export(target_parent, effective_theme)
-                    except (OSError, ValueError) as exc:
-                        raise ConversionError(str(exc)) from exc
-                    command.remove("--no-highlight")
-                    command.extend([
-                        "--listings", f"--metadata=theme:{effective_theme}",
-                        f"--metadata=resources_dir:{asset_dir.name}",
-                        f"--metadata=school_cover:{settings.school_cover}",
-                        f"--metadata=font_preset:{settings.font_preset}",
-                        f"--metadata=answer_mode:{options.answer_mode}",
-                    ])
-                    metadata = load_frontmatter(source)
-                    # Navigation context is preserved; divider pages are opt-in.
-                    for key in ("section_dividers", "subsection_dividers"):
-                        value = getattr(slide_options, key) if key in metadata else False
-                        command.append(f"--metadata={key}:{str(value).lower()}")
-                    if effective_theme == "school":
-                        command.append("--metadata=school_name:上海科技大学")
+            if slides_deck:
+                try:
+                    asset_dir = slide_resources.export(target_parent, effective_theme)
+                except (OSError, ValueError) as exc:
+                    raise ConversionError(str(exc)) from exc
+                command.extend([
+                    "--slide-level=3", "--listings",
+                    f"--metadata=aspectratio:{options.aspectratio}",
+                    f"--metadata=theme:{effective_theme}",
+                    f"--metadata=resources_dir:{asset_dir.name}",
+                    f"--metadata=school_cover:{settings.school_cover}",
+                    f"--metadata=font_preset:{settings.font_preset}",
+                    f"--metadata=answer_mode:{options.answer_mode}",
+                    f"--metadata=title_page:{str(slide_options.title_page).lower()}",
+                    f"--metadata=section_dividers:{str(slide_options.section_dividers).lower()}",
+                    f"--metadata=subsection_dividers:{str(slide_options.subsection_dividers).lower()}",
+                ])
             else:
                 document_filter = resources.files("hypodoc").joinpath("resources", "filters", "document.lua")
                 # Installed wheels are unpacked; keep both filters in package resources.
@@ -183,6 +164,7 @@ def convert_markdown(
                     sheet_filter = resources.files("hypodoc").joinpath("resources", "filters", "sheet.lua")
                     command.insert(command.index(f"--lua-filter={document_filter}"), f"--lua-filter={sheet_filter}")
                 command.extend([
+                    "--no-highlight",
                     f"--metadata=fontsize:{document_style.fontsize}",
                     f"--metadata=answer_mode:{options.answer_mode}",
                 ])
@@ -203,7 +185,7 @@ def convert_markdown(
             detail = _pandoc_error_detail(result)
             raise ConversionError(f"HypoDoc Markdown conversion failed.\n{detail}")
 
-        if not packaged:
+        if not slides_deck:
             preamble_commands = [f"\\HypoSetAnswerMode{{{options.answer_mode}}}"]
             if _should_emit_theme_selection(effective_theme, theme):
                 preamble_commands.append(f"\\HypoUseTheme{{{effective_theme}}}")
@@ -219,8 +201,7 @@ def convert_markdown(
                     preamble_commands.append(f"\\HypoSetHandoutBackground{{{background}}}")
             if options.layout == "sheet":
                 preamble_commands.append(f"\\HypoUseSheetLayout{{{sheet_orientation}}}")
-            _insert_preamble_commands(temp_path, preamble_commands,
-                                      package_name=_package_name(options.document_type))
+            _insert_preamble_commands(temp_path, preamble_commands)
             if document_style is not None:
                 text = temp_path.read_text(encoding="utf-8")
                 temp_path.write_text(f"\\providecommand{{\\HypoPaperSize}}{{{document_style.paper}}}\n" + text, encoding="utf-8")
@@ -255,38 +236,18 @@ def _should_emit_theme_selection(effective_theme: str, override: str | None) -> 
     return override is not None or effective_theme != themes_module.DEFAULT_THEME
 
 
-def _template_name(document_type: str) -> str:
-    if document_type == "beamer":
-        return "hypodoc-beamer.tex"
-    return "hypodoc.tex"
-
-
-def _pandoc_writer(document_type: str) -> str:
-    if document_type == "beamer":
-        return "beamer"
-    return "latex"
-
-
-def _package_name(document_type: str) -> str:
-    if document_type == "beamer":
-        return "hypodoc-beamer"
-    return "hypodoc"
-
-
 def _top_level_division(document_type: str) -> str:
     if document_type == "article":
         return "section"
     return "chapter"
 
 
-def _insert_preamble_commands(
-    tex_path: Path, commands: list[str], package_name: str
-) -> None:
+def _insert_preamble_commands(tex_path: Path, commands: list[str]) -> None:
     text = tex_path.read_text(encoding="utf-8")
-    needle = f"\\usepackage{{{package_name}}}"
+    needle = "\\usepackage{hypodoc}"
     if needle not in text:
         raise ConversionError(
-            f"Generated LaTeX did not load {package_name}, so document options "
+            "Generated LaTeX did not load hypodoc, so document options "
             "could not be applied."
         )
 

@@ -96,6 +96,7 @@ function Pandoc(doc)
   local mode = stringify(doc.meta.answer_mode or "student")
   local numbered = doc.meta.number_headings
   if numbered ~= nil and type(numbered) ~= "boolean" then error("number_headings must be a boolean") end
+  if numbered == nil and stringify(doc.meta.layout or "") == "handout" then numbered = false end
   doc = doc:walk({traverse = "topdown", Div = function(div)
     if name(div) == "qa" then return assessment(div) end
   end})

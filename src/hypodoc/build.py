@@ -20,7 +20,6 @@ class BuildError(RuntimeError):
     """Raised when a converted LaTeX document cannot be built into a PDF."""
 
 
-DEFAULT_PAPER = "a4paper"
 SUPPORTED_PAPERS = frozenset({"a4paper", "letterpaper"})
 DEFAULT_SOURCE_DATE_EPOCH = "946684800"
 
@@ -41,7 +40,6 @@ def build_pdf(
     theme: str | None = None,
     answer_mode: str | None = None,
     allow_placeholders: bool = False,
-    school_cover: str | None = None,
     strict: bool = False,
 ) -> BuildResult:
     """Convert a HypoDoc Markdown file and compile it with latexmk/XeLaTeX."""
@@ -64,6 +62,8 @@ def build_pdf(
         )
     except document_options.DocumentOptionsError as exc:
         raise BuildError(str(exc)) from exc
+    if paper is not None and options.document_type == "beamer":
+        raise BuildError("--paper applies to documents; slides use aspectratio.")
 
     try:
         themes_module.resolve_theme(
@@ -96,11 +96,8 @@ def build_pdf(
 
         convert_module.convert_markdown(
             source, tex_path, theme=theme, answer_mode=options.answer_mode,
-            school_cover=school_cover,
             paper=paper,
         )
-        if options.document_type == "beamer" and paper is not None:
-            _apply_paper_override(tex_path, paper)
         try:
             resource_files.prepare_markdown_resources(
                 source, work_dir, allow_missing=allow_placeholders
@@ -158,22 +155,6 @@ def _normalize_paper(paper: str) -> str:
             f"Unsupported paper size: {paper!r}. Use one of: {supported}."
         )
     return normalized
-
-
-def _apply_paper_override(tex_path: Path, paper: str) -> None:
-    if paper == DEFAULT_PAPER:
-        return
-
-    text = tex_path.read_text(encoding="utf-8")
-    needle = "\\usepackage{hypodoc}"
-    if needle not in text:
-        raise BuildError(
-            "Generated LaTeX did not load hypodoc, so paper size could not "
-            "be applied."
-        )
-
-    replacement = f"\\providecommand{{\\HypoPaperSize}}{{{paper}}}\n{needle}"
-    tex_path.write_text(text.replace(needle, replacement, 1), encoding="utf-8")
 
 
 def _replace_pdf(source: Path, target: Path) -> None:
