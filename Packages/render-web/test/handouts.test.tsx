@@ -39,6 +39,6 @@ describe("registered handout presentation", () => {
     const css = readFileSync(resolve(import.meta.dirname, "../src/handouts.css"), "utf8");
     expect(css).toContain(".hd-handout strong");
     expect(css).not.toContain("opacity:");
-    expect(readFileSync(resolve(import.meta.dirname, "../src/assets/ink-paper.png"))).toEqual(readFileSync(resolve(import.meta.dirname, "../../../Renderers/LaTeX/src/hypolatex/resources/documents/ink-paper.png")));
+    expect(readFileSync(resolve(import.meta.dirname, "../src/assets/ink-paper.png"))).toEqual(readFileSync(resolve(import.meta.dirname, "../../../src/hypodoc/resources/documents/ink-paper.png")));
   });
 });

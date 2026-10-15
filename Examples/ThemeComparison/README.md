@@ -8,16 +8,16 @@ python3 Examples/ThemeComparison/build.py --all-school-covers
 
 产物在 `build/experiments/theme-comparison/`：三种主题的 PDF / TeX、两种 School 封面、逐页预览、三列对照 PDF 与构建诊断。
 
-本例现在只调用正式 `hypolatex convert/build`，不克隆上游仓库、不维护私有模板、不使用第二套渲染逻辑。主题的唯一实现与素材位于 [正式资源目录](../../Renderers/LaTeX/src/hypolatex/resources/slides)。
+本例现在只调用正式 `hypodoc convert/build`，不克隆上游仓库、不维护私有模板、不使用第二套渲染逻辑。主题的唯一实现与素材位于 [正式资源目录](../../src/hypodoc/resources/slides)。
 
 正常写作不需要运行这个对照脚本：
 
 ```sh
-hypolatex init slides.md --template slides --theme school --school-cover diagonal
-hypolatex build slides.md
+hypodoc init slides.md --template slides --theme school --school-cover diagonal
+hypodoc build slides.md
 ```
 
-字体、主题来源、学校标识及摄影素材的说明见 [NOTICE](../../Renderers/LaTeX/src/hypolatex/resources/slides/NOTICE.md)。源稿 [Experiment.md](Experiment.md) 中的数字只是示意数据，不代表真实实验。原始流程图源码保留在 `assets/pipeline.tex`。
+字体、主题来源、学校标识及摄影素材的说明见 [NOTICE](../../src/hypodoc/resources/slides/NOTICE.md)。源稿 [Experiment.md](Experiment.md) 中的数字只是示意数据，不代表真实实验。原始流程图源码保留在 `assets/pipeline.tex`。
 
 ## School 排版约定
 
@@ -38,4 +38,4 @@ short_title: 科研文档与排版
 date: 2026 年 9 月 21 日
 ```
 
-真实 PDF 回归测试位于 `Renderers/LaTeX/tests/integration/test_school_layout.py`，覆盖八章节、长章节名、六作者、长机构名、单章十四页、标准封面 16:9 / 4:3 以及斜切封面 16:9。极端长标题或作者名单仍需要精简或单独安排介绍页；建议始终用 `hypolatex build slides.md --strict` 检查溢出。
+真实 PDF 回归测试位于 `tests/integration/test_school_layout.py`，覆盖八章节、长章节名、六作者、长机构名、单章十四页、标准封面 16:9 / 4:3 以及斜切封面 16:9。极端长标题或作者名单仍需要精简或单独安排介绍页；建议始终用 `hypodoc build slides.md --strict` 检查溢出。

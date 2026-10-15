@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseHypoDoc } from "../src";
 
-const directory = resolve(import.meta.dirname, "../../../Renderers/LaTeX/src/hypolatex/resources/starters");
+const directory = resolve(import.meta.dirname, "../../../src/hypodoc/resources/starters");
 const templates = readdirSync(directory).filter((name) => name.endsWith(".md"));
 
 describe("public authoring templates", () => {

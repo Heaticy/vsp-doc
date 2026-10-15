@@ -21,12 +21,11 @@ def run(command):
 
 
 def find_cli():
-    executable = "Scripts/hypolatex.exe" if os.name == "nt" else "bin/hypolatex"
-    for env in (ROOT / ".venv", ROOT / "Renderers/LaTeX/.venv"):
-        path = env / executable
-        if path.exists():
-            return str(path)
-    path = shutil.which("hypolatex")
+    executable = "Scripts/hypodoc.exe" if os.name == "nt" else "bin/hypodoc"
+    path = ROOT / ".venv" / executable
+    if path.exists():
+        return str(path)
+    path = shutil.which("hypodoc")
     if path:
         return path
     raise SystemExit("先运行 python3 scripts/setup.py 安装正式 CLI。")

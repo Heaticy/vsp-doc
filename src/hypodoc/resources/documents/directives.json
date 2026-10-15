@@ -1,0 +1,249 @@
+{
+  "directives": {
+    "note": {
+      "attributes": {
+        "title": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "requires_id": false,
+      "empty": false
+    },
+    "tip": {
+      "attributes": {
+        "title": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "requires_id": false,
+      "empty": false
+    },
+    "warning": {
+      "attributes": {
+        "title": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "requires_id": false,
+      "empty": false
+    },
+    "summary": {
+      "attributes": {
+        "title": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "requires_id": false,
+      "empty": false
+    },
+    "objective": {
+      "attributes": {
+        "title": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "requires_id": false,
+      "empty": false
+    },
+    "info": {
+      "attributes": {
+        "title": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "requires_id": false,
+      "empty": false
+    },
+    "task": {
+      "attributes": {
+        "title": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "requires_id": false,
+      "empty": false
+    },
+    "requirement": {
+      "attributes": {
+        "title": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "requires_id": false,
+      "empty": false
+    },
+    "deliverable": {
+      "attributes": {
+        "title": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "requires_id": false,
+      "empty": false
+    },
+    "checklist": {
+      "attributes": {
+        "title": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "requires_id": false,
+      "empty": false
+    },
+    "rubric": {
+      "attributes": {
+        "title": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "requires_id": false,
+      "empty": false
+    },
+    "question": {
+      "attributes": {
+        "title": {
+          "type": "string",
+          "required": false
+        },
+        "label": {
+          "type": "string",
+          "required": false
+        },
+        "numbered": {
+          "type": "enum",
+          "values": [
+            "true",
+            "false"
+          ],
+          "default": "true",
+          "required": false
+        }
+      },
+      "requires_id": false,
+      "empty": false
+    },
+    "hint": {
+      "attributes": {
+        "title": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "requires_id": false,
+      "empty": false
+    },
+    "answer": {
+      "attributes": {
+        "title": {
+          "type": "string",
+          "required": false
+        },
+        "choices": {
+          "type": "id_ref_list",
+          "required": false
+        }
+      },
+      "requires_id": false,
+      "empty": false
+    },
+    "solution": {
+      "attributes": {
+        "title": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "requires_id": false,
+      "empty": false
+    },
+    "qa": {
+      "attributes": {
+        "title": {
+          "type": "string",
+          "required": false
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "open",
+            "single-choice",
+            "multiple-choice"
+          ],
+          "required": true
+        }
+      },
+      "requires_id": true,
+      "empty": false
+    },
+    "figure": {
+      "attributes": {
+        "src": {
+          "type": "string",
+          "required": true
+        },
+        "caption": {
+          "type": "string",
+          "required": false
+        },
+        "label": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "requires_id": false,
+      "empty": true
+    },
+    "ref": {
+      "attributes": {
+        "target": {
+          "type": "string",
+          "required": true
+        }
+      },
+      "requires_id": false,
+      "empty": true
+    },
+    "choices": {
+      "attributes": {},
+      "requires_id": false,
+      "empty": false
+    },
+    "choice": {
+      "attributes": {},
+      "requires_id": true,
+      "empty": false
+    },
+    "table": {
+      "attributes": {
+        "kind": {
+          "type": "enum",
+          "values": [
+            "default",
+            "comparison",
+            "checklist",
+            "rubric"
+          ],
+          "default": "default",
+          "required": false
+        },
+        "caption": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "requires_id": true,
+      "empty": false
+    }
+  }
+}

@@ -68,8 +68,8 @@ Remote 用户看对话中的翻页预览或 PDF；HTML 源文件保留为构建�
 
 ```sh
 pnpm exec tsx Examples/MarkdownHTMLDemo/build.mts --ai
-hypolatex build Examples/MarkdownHTMLDemo/AI-Demo.md --strict
-hypolatex build Examples/MarkdownHTMLDemo/AI-Demo.md --answer-mode review --output build/ai-review.pdf --strict
+hypodoc build Examples/MarkdownHTMLDemo/AI-Demo.md --strict
+hypodoc build Examples/MarkdownHTMLDemo/AI-Demo.md --answer-mode review --output build/ai-review.pdf --strict
 ```
 
 这些示例不是要求手写用户采用完整 DSL。图注的区别是：手写 Marp 的 `![说明](图.png)` 通常只有替代说明；原 AI/Pandoc 独立图片沿用旧图注语义。新增强图注用 `.figure caption="…"` 明确表达。

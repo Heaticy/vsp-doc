@@ -1,0 +1,58 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{hypodoc}[2026/06/28 HypoDoc longform package]
+
+\RequirePackage{iftex}
+\ifXeTeX
+\else
+  \PackageError{hypodoc}{HypoDoc requires XeLaTeX}{Run latexmk with -xelatex.}
+\fi
+
+\RequirePackage[UTF8]{ctex}
+\RequirePackage{fontspec}
+\RequirePackage{etoolbox}
+\RequirePackage{hypodoc-core}
+\RequirePackage{hypodoc-fonts}
+\RequirePackage{hypodoc-icons}
+\RequirePackage{hypodoc-theme-plain}
+\makeatletter
+\newcommand{\HypoUseTheme}[1]{%
+  \ifstrequal{#1}{plain}{%
+    \renewcommand{\HypoThemeName}{plain}%
+  }{%
+    \ifstrequal{#1}{classic-readable}{%
+      \RequirePackage{hypodoc-theme-classic-readable}%
+    }{%
+      \ifstrequal{#1}{tech-minimal}{%
+        \RequirePackage{hypodoc-theme-tech-minimal}%
+      }{%
+        \ifstrequal{#1}{warm-handbook}{%
+          \RequirePackage{hypodoc-theme-warm-handbook}%
+        }{%
+          \ifstrequal{#1}{academic-clean}{%
+            \RequirePackage{hypodoc-theme-academic-clean}%
+          }{%
+            \PackageError{hypodoc}{Unknown theme `#1`}{Supported themes: plain, classic-readable, tech-minimal, warm-handbook, academic-clean.}%
+          }%
+        }%
+      }%
+    }%
+  }%
+}
+\makeatother
+\RequirePackage{hypodoc-layout}
+\RequirePackage{hypodoc-callouts}
+\RequirePackage{hypodoc-semantics}
+\RequirePackage{hypodoc-tables}
+\RequirePackage{hypodoc-cheatsheet}
+\RequirePackage{hypodoc-editorial}
+\RequirePackage{hypodoc-handout}
+\RequirePackage{hypodoc-sheet}
+% Public document themes, layered over the existing palette machinery.
+\let\HypoUseLegacyTheme\HypoUseTheme
+\renewcommand{\HypoUseTheme}[1]{%
+  \ifstrequal{#1}{course-notes}{%
+    \HypoUseLegacyTheme{warm-handbook}\renewcommand{\HypoThemeName}{course-notes}\HypoEditorialSetup{notes}%
+  }{\ifstrequal{#1}{professional-doc}{%
+    \HypoUseLegacyTheme{tech-minimal}\renewcommand{\HypoThemeName}{professional-doc}\HypoEditorialSetup{report}%
+  }{\ifstrequal{#1}{ink-paper}{\HypoUseInkPaper}{\HypoUseLegacyTheme{#1}}}}%
+}
