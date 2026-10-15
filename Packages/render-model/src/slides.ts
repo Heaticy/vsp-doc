@@ -1,6 +1,7 @@
 import type { Diagnostic, HypoDocNode, SourceRange } from "@hypodoc/parser-core";
 
 import type { HypoDocRenderDocument } from "./index";
+import { normalizeDense } from "./dense-topics";
 
 export interface SlideContext {
   id: string;
@@ -103,6 +104,7 @@ function metadataText(value: unknown): string | null {
 }
 
 function titleFrame(document: HypoDocRenderDocument, position: SourceRange): SlideFrame | null {
+  if (!metadataBoolean(document.metadata.title_page, true)) return null;
   const title = metadataText(document.metadata.title);
   if (!title) return null;
   return {
@@ -166,6 +168,29 @@ export function createSlideDeck(document: HypoDocRenderDocument): HypoDocSlideDe
 
   const finish = (): void => {
     if (!current) return;
+    current.nodes=current.nodes.map(n=>{
+      if(n.type!=='directive'||n.name!=='dense')return n;
+      try{return normalizeDense(n);}catch(error){diagnostics.push(projectionDiagnostic('DENSE_TOPICS_INVALID',String(error),n.position,'Use H4 for topics and H5 for their panels.'));return n;}
+    });
+    const denseNodes=current.nodes.filter(n=>n.type==='directive'&&n.name==='dense');
+    if(denseNodes.length&&(denseNodes.length!==1||current.nodes.length!==1))diagnostics.push(projectionDiagnostic(
+      'DENSE_FRAME_CONTENT','A dense slide must contain exactly one .dense block and no other frame content.',current.titlePosition,'Place descriptions inside .panel blocks.'));
+    for(const node of denseNodes)if(node.type==='directive'&&(node.children.length<1||node.children.length>24||node.children.some(c=>c.type!=='directive'||!['panel','topic'].includes(c.name)||!c.children.length)))diagnostics.push(projectionDiagnostic(
+      'DENSE_PANELS_REQUIRED','A dense slide requires 1..24 nonempty .panel blocks.',node.position,'Wrap each content group in a .panel block.'));
+    const unsupportedDense=(nodes:HypoDocNode[]):HypoDocNode|undefined=>{
+      for(const n of nodes){
+        if(n.type==='code')return n;
+        if(n.type==='directive'){
+          if(!['figure','table'].includes(n.name))return n;
+          const child=unsupportedDense(n.children);if(child)return child;
+        }
+      }
+      return undefined;
+    };
+    for(const node of denseNodes)if(node.type==='directive')for(const panel of node.children.flatMap(c=>c.type==='directive'&&c.name==='topic'?c.children:[c]))if(panel.type==='directive'){
+      const bad=unsupportedDense(panel.children);
+      if(bad)diagnostics.push(projectionDiagnostic('DENSE_CONTENT_UNSUPPORTED','Dense panels support text, lists, math, standalone pictures and simple tables.',bad.position,'Move code or advanced semantic blocks to an ordinary slide.'));
+    }
     const end = current.nodes.at(-1)?.position ?? current.titlePosition;
     if (current.nodes.length === 0) {
       diagnostics.push(

@@ -1,6 +1,6 @@
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown } from "@codemirror/lang-markdown";
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, highlightActiveLine, keymap, lineNumbers } from "@codemirror/view";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 
@@ -51,6 +51,8 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
 ) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const themeConfig = useRef(new Compartment());
+  const gutterConfig = useRef(new Compartment());
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
@@ -73,13 +75,13 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       state: EditorState.create({
         doc: value,
         extensions: [
-          ...(showLineNumbers ? [lineNumbers()] : []),
+          gutterConfig.current.of(showLineNumbers ? lineNumbers() : []),
           highlightActiveLine(),
           history(),
           keymap.of([...defaultKeymap, ...historyKeymap]),
           markdown(),
           EditorView.lineWrapping,
-          editorTheme(theme),
+          themeConfig.current.of(editorTheme(theme)),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) onChangeRef.current(update.state.doc.toString());
           }),
@@ -91,6 +93,13 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(
       view.destroy();
       viewRef.current = null;
     };
+  }, []);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: [
+      themeConfig.current.reconfigure(editorTheme(theme)),
+      gutterConfig.current.reconfigure(showLineNumbers ? lineNumbers() : []),
+    ] });
   }, [showLineNumbers, theme]);
 
   useEffect(() => {

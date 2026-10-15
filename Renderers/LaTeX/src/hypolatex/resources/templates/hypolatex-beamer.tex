@@ -30,9 +30,9 @@ $endif$$if(subsection_dividers)$\HypoEnableSubsectionDividers
 $endif$
 \begin{document}
 
-$if(title)$
+$if(title_page)$$if(title)$
 \frame[plain]{\titlepage}
-$endif$
+$endif$$endif$
 
 $if(toc)$
 \HypoSetMetadata{toc}{$toc$}

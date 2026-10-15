@@ -34,3 +34,16 @@ def test_missing_resource_requires_explicit_opt_in(tmp_path, monkeypatch):
         resource_files.prepare_markdown_resources(source, tmp_path / "build")
     result = resource_files.prepare_markdown_resources(source, tmp_path / "build", allow_missing=True)
     assert result.missing == ("assets/missing.png",)
+
+
+def test_resource_copy_to_source_directory_is_a_validated_noop(tmp_path):
+    import struct,zlib
+    def chunk(name,data):
+        return struct.pack('>I',len(data))+name+data+struct.pack('>I',zlib.crc32(name+data))
+    data=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',1,1,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(b'\x00\xff\x00\x00'))+chunk(b'IEND',b'')
+    source=tmp_path/'pixel.png';source.write_bytes(data)
+    resource_files._copy_resource(source,source)
+    assert source.read_bytes()==data
+    source.write_bytes(b'corrupt')
+    with pytest.raises(resource_files.ResourceError,match='Invalid PNG'):
+        resource_files._copy_resource(source,source)

@@ -20,6 +20,7 @@ export function MermaidBlock({ code }: MermaidBlockProps) {
         mermaid.initialize({
           startOnLoad: false,
           securityLevel: "strict",
+          suppressErrorRendering: true,
           deterministicIds: true,
           deterministicIDSeed: `hypodoc-${reactId}`,
           theme: "neutral",
@@ -34,7 +35,7 @@ export function MermaidBlock({ code }: MermaidBlockProps) {
         if (active) setSvg(value);
       })
       .catch(() => {
-        if (active) setError("Diagram syntax could not be rendered safely.");
+        if (active) setError("图表暂按代码显示");
       });
     return () => {
       active = false;
@@ -43,9 +44,9 @@ export function MermaidBlock({ code }: MermaidBlockProps) {
 
   if (error) {
     return (
-      <div className="hd-inline-error" role="status">
-        <AlertTriangle aria-hidden="true" size={18} />
-        <span>{error}</span>
+      <div className="hd-block-fallback" role="status">
+        <small><AlertTriangle aria-hidden="true" size={14} /> {error}</small>
+        <pre><code>{code}</code></pre>
       </div>
     );
   }

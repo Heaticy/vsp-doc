@@ -110,12 +110,27 @@ function createWindow() {
   });
 
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\//.test(url)) void shell.openExternal(url);
+    if (/^https?:\/\//.test(url)) void shell.openExternal(url);
     return { action: "deny" };
   });
   window.webContents.on("will-navigate", (event, url) => {
     const current = window.webContents.getURL();
     if (url !== current) event.preventDefault();
+  });
+  // Electron does not show the browser's beforeunload prompt automatically.
+  // Keep closing cancelled by default; the user can return and save first.
+  window.webContents.on("will-prevent-unload", (event) => {
+    const choice = dialog.showMessageBoxSync(window, {
+      type: "warning",
+      buttons: ["Keep editing", "Discard changes and close"],
+      defaultId: 0,
+      cancelId: 0,
+      title: "Unsaved changes",
+      message: "This document has unsaved changes.",
+      detail: "Keep editing to save the file. A local draft backup is not a save to the original file.",
+      noLink: true,
+    });
+    if (choice === 1) event.preventDefault();
   });
   window.webContents.session.webRequest.onHeadersReceived((details, callback) => {
     callback({

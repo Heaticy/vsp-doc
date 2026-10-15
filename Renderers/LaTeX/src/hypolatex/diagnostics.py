@@ -24,6 +24,8 @@ PDF_EVIDENCE_TOOLS = (
 REQUIRED_TEX_PACKAGES = (
     "ctex",
     "fontspec",
+    "unicode-math",
+    "tikz",
     "amssymb",
     "tcolorbox",
     "fancyhdr",

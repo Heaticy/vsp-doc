@@ -15,6 +15,12 @@ from hypolatex import diagnostics
 from hypolatex import slides
 from hypolatex import themes as themes_module
 from hypolatex import slide_resources
+from hypolatex import typography
+from hypolatex import handouts
+from hypolatex import sheets
+from hypolatex import dense_slides
+from hypolatex import resource_files
+from hypolatex.dense_layout import DenseLayoutError
 from hypolatex.configuration import ConfigurationError, load_frontmatter
 
 
@@ -36,6 +42,7 @@ def convert_markdown(
     theme: str | None = None,
     answer_mode: str | None = None,
     school_cover: str | None = None,
+    paper: str | None = None,
 ) -> ConversionResult:
     """Convert a HypoDoc Markdown document to LaTeX using Pandoc."""
 
@@ -65,6 +72,9 @@ def convert_markdown(
 
     packaged = options.document_type == "beamer" and effective_theme in themes_module.PACKAGED_SLIDE_THEMES
     try:
+        handouts.validate(source, options.layout, effective_theme)
+        sheet_orientation = sheets.validate(source, options.layout, effective_theme)
+        document_style = typography.resolve(source, paper, options.document_type) if options.document_type != "beamer" else None
         settings = slide_resources.settings(source, school_cover) if packaged else None
     except ConfigurationError as exc:
         raise ConversionError(str(exc)) from exc
@@ -118,7 +128,9 @@ def convert_markdown(
             command = [
                 pandoc,
                 str(pandoc_source),
-                "--from=markdown+yaml_metadata_block+fenced_divs+header_attributes",
+                "--from=markdown+yaml_metadata_block+fenced_divs+header_attributes"
+                + ("-blank_before_header" if options.document_type == "beamer" else "")
+                + ("-native_divs-native_spans" if options.layout in {"handout", "sheet"} else ""),
                 f"--to={_pandoc_writer(options.document_type)}",
                 "--standalone",
                 "--wrap=none",
@@ -130,6 +142,8 @@ def convert_markdown(
                 f"--output={temp_path}",
             ]
             if options.document_type == "beamer":
+                slide_options = slides.resolve_slide_options(source)
+                command.append(f"--metadata=title_page:{str(slide_options.title_page).lower()}")
                 command.extend(
                     [
                         "--slide-level=3",
@@ -154,7 +168,6 @@ def convert_markdown(
                         f"--metadata=answer_mode:{options.answer_mode}",
                     ])
                     metadata = load_frontmatter(source)
-                    slide_options = slides.resolve_slide_options(source)
                     # Navigation context is preserved; divider pages are opt-in.
                     for key in ("section_dividers", "subsection_dividers"):
                         value = getattr(slide_options, key) if key in metadata else False
@@ -162,6 +175,21 @@ def convert_markdown(
                     if effective_theme == "school":
                         command.append("--metadata=school_name:上海科技大学")
             else:
+                document_filter = resources.files("hypolatex").joinpath("resources", "filters", "document.lua")
+                # Installed wheels are unpacked; keep both filters in package resources.
+                command.insert(command.index(f"--lua-filter={lua_filter}"), f"--lua-filter={document_filter}")
+                if options.layout in {"handout", "sheet"}:
+                    handout_filter = resources.files("hypolatex").joinpath("resources", "filters", "handout.lua")
+                    command.insert(command.index(f"--lua-filter={document_filter}"), f"--lua-filter={handout_filter}")
+                if options.layout == "sheet":
+                    sheet_filter = resources.files("hypolatex").joinpath("resources", "filters", "sheet.lua")
+                    command.insert(command.index(f"--lua-filter={document_filter}"), f"--lua-filter={sheet_filter}")
+                command.extend([
+                    f"--metadata=fontsize:{document_style.fontsize}",
+                    f"--metadata=answer_mode:{options.answer_mode}",
+                ])
+                if options.document_type == "book":
+                    command.append("--metadata=document_book:true")
                 command.append(
                     f"--top-level-division={_top_level_division(options.document_type)}"
                 )
@@ -181,9 +209,28 @@ def convert_markdown(
             preamble_commands = [f"\\HypoSetAnswerMode{{{options.answer_mode}}}"]
             if _should_emit_theme_selection(effective_theme, theme):
                 preamble_commands.append(f"\\HypoUseTheme{{{effective_theme}}}")
+            if document_style is not None:
+                preamble_commands.extend(document_style.commands)
+            if options.layout == "handout":
+                preamble_commands.append("\\HypoUseHandoutLayout")
+                if effective_theme == "ink-paper":
+                    try:
+                        background = handouts.export_background(target_parent)
+                    except (OSError, ConfigurationError) as exc:
+                        raise ConversionError(str(exc)) from exc
+                    preamble_commands.append(f"\\HypoSetHandoutBackground{{{background}}}")
+            if options.layout == "sheet":
+                preamble_commands.append(f"\\HypoUseSheetLayout{{{sheet_orientation}}}")
             _insert_preamble_commands(temp_path, preamble_commands,
                                       package_name=_package_name(options.document_type))
+            if document_style is not None:
+                text = temp_path.read_text(encoding="utf-8")
+                temp_path.write_text(f"\\providecommand{{\\HypoPaperSize}}{{{document_style.paper}}}\n" + text, encoding="utf-8")
 
+        try:
+            dense_slides.layout_tex(temp_path, source)
+        except (DenseLayoutError, resource_files.ResourceError, subprocess.TimeoutExpired) as exc:
+            raise ConversionError(str(exc)) from exc
         os.replace(temp_path, target)
     except Exception:
         temp_path.unlink(missing_ok=True)

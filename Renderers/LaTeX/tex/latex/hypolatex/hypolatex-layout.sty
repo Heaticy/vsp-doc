@@ -29,8 +29,8 @@
 
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[LE,RO]{\nouppercase{\leftmark}}
-\fancyhead[RE,LO]{\HypoMetadata{title}}
+\fancyhead[R]{\nouppercase{\leftmark}}
+\fancyhead[L]{\HypoMetadata{title}}
 \fancyfoot[C]{\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
 \renewcommand{\footrulewidth}{0pt}
@@ -455,8 +455,11 @@
     \ifdefstring{\Hypo@metadata@layout}{cheatsheet}{%
       \Hypo@CheatsheetDocumentStart
     }{%
-      \PackageError{hypolatex-layout}{Unknown layout `\Hypo@metadata@layout'}{Supported layouts: standard, cheatsheet.}%
-      \Hypo@StandardDocumentStart
+      \ifdefstring{\Hypo@metadata@layout}{handout}{\Hypo@StandardDocumentStart}{%
+        \ifdefstring{\Hypo@metadata@layout}{sheet}{\Hypo@StandardDocumentStart}{%
+          \PackageError{hypolatex-layout}{Unknown layout `\Hypo@metadata@layout'}{Supported layouts: standard, cheatsheet, handout, sheet.}%
+        }%
+      }%
     }%
   }%
 }

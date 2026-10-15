@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="330" viewBox="0 0 900 330">
+  <rect width="900" height="330" rx="12" fill="#f5f3f1"/>
+  <g font-family="Arial, sans-serif" fill="#30282a">
+    <text x="45" y="50" font-size="26" font-weight="bold">Accuracy comparison</text>
+    <text x="45" y="78" font-size="16" fill="#706569">Illustrative data</text>
+    <text x="45" y="143" font-size="23">Baseline</text>
+    <text x="45" y="233" font-size="23">HypoDoc</text>
+    <rect x="195" y="111" width="511.2" height="46" rx="5" fill="#a2a6ac"/>
+    <rect x="195" y="201" width="556.8" height="46" rx="5" fill="#9d0a12"/>
+    <text x="724" y="143" font-size="25">85.2%</text>
+    <text x="770" y="233" font-size="25">92.8%</text>
+    <path d="M195 270 H795" stroke="#c9c2c4" stroke-width="2"/>
+    <text x="195" y="302" font-size="17">0%</text>
+    <text x="748" y="302" font-size="17">100%</text>
+  </g>
+</svg>

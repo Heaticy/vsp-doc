@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 from typing import Any, Mapping
 
 import yaml
@@ -40,6 +41,14 @@ def split_frontmatter(text: str) -> tuple[dict[str, Any], str]:
             metadata: dict[str, Any] = {}
         elif isinstance(loaded, dict) and all(isinstance(key, str) for key in loaded):
             metadata = dict(loaded)
+            # PyYAML's YAML 1.1 resolver turns unquoted 4:3 into the integer 243.
+            # Preserve only the new size field's literal ratio; don't change the
+            # interpretation of any existing metadata field.
+            root = yaml.compose(yaml_text, Loader=yaml.SafeLoader)
+            if isinstance(root, yaml.MappingNode):
+                for key, value in root.value:
+                    if key.value == "size" and isinstance(value, yaml.ScalarNode) and re.fullmatch(r"\d+:\d+", value.value):
+                        metadata["size"] = value.value
         else:
             raise ConfigurationError("YAML frontmatter must be a string-keyed mapping.")
         return metadata, "".join(lines[index + 1 :])

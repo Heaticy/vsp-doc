@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import os
 
 from PIL import Image
 from playwright.sync_api import Page, sync_playwright
@@ -10,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[3]
 SOURCE = (ROOT / "research" / "fixtures" / "canonical-slides.md").read_text(
     encoding="utf-8"
 )
-OUTPUT = ROOT / "reports" / "visual-baseline"
+OUTPUT = Path(os.environ.get("HYPODOC_SLIDES_SCREENSHOTS", ROOT / "reports" / "visual-baseline"))
 URL = "http://127.0.0.1:4317"
 
 
@@ -95,7 +96,7 @@ def assert_toolbar_workflows(page: Page, capture: bool = False) -> None:
         page.get_by_role("menuitem", name="Export Markdown", exact=True).click()
     assert download_info.value.suggested_filename.endswith("-export.md")
 
-    page.evaluate("window.__hypodocPrintCalled = false; window.print = () => { window.__hypodocPrintCalled = true; }")
+    page.evaluate("window.__hypodocPrintCalled = false; window.print = () => { window.__hypodocPrintCalled = true; setTimeout(() => dispatchEvent(new Event('afterprint')), 0); }")
     page.get_by_role("button", name="More document actions").click()
     page.get_by_role("menuitem", name="Print / PDF", exact=True).click()
     page.wait_for_function("window.__hypodocPrintCalled === true")
@@ -104,6 +105,7 @@ def assert_toolbar_workflows(page: Page, capture: bool = False) -> None:
     with page.expect_file_chooser() as chooser_info:
         page.get_by_role("menuitem", name="Import Markdown", exact=True).click()
     chooser_info.value.set_files(ROOT / "research" / "fixtures" / "canonical-slides.md")
+    page.get_by_role("dialog", name="Save changes?").get_by_role("button", name="Discard changes", exact=True).click()
     page.get_by_role("button", name="Slides", exact=True).click()
 
 
@@ -147,7 +149,7 @@ def assert_fixed_slide_geometry(metrics: dict[str, float | str]) -> None:
 def main() -> None:
     OUTPUT.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=True)
+        browser = playwright.chromium.launch(channel="chromium", headless=True)
         context = browser.new_context(viewport={"width": 1440, "height": 900})
         page = context.new_page()
         console_errors: list[str] = []

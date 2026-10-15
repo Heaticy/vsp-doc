@@ -8,6 +8,24 @@ from hypolatex import starter
 from hypolatex.pdf_evidence import extract_text, read_pdf_info
 
 
+@pytest.mark.parametrize("theme", ["school", "simple", "nature"])
+@pytest.mark.parametrize("pages", [1, 2])
+def test_short_slides_have_only_requested_content_pages(runner, cli_app, tmp_path, theme, pages):
+    source = starter.create(tmp_path / "short.md", "slides-short", theme)
+    text = source.read_text().replace("theme:", "font_preset: portable\ntheme:", 1)
+    if pages == 1:
+        text = text.split("### 下一步")[0]
+    source.write_text(text)
+    result = runner.invoke(cli_app, ["build", str(source), "--strict", "--json"])
+    assert result.exit_code == 0, result.output
+    output = source.with_suffix(".pdf")
+    assert int(read_pdf_info(output)["pages"]) == pages
+    content = extract_text(output)
+    assert "核心观点" in content
+    assert ("下一步" in content) == (pages == 2)
+    assert read_pdf_info(output)["title"] == "简短分享"
+
+
 @pytest.mark.parametrize("theme,cover", [("school", "standard"), ("school", "diagonal"), ("simple", None), ("nature", None)])
 def test_public_entrypoint_with_portable_fonts(runner, cli_app, tmp_path, theme, cover):
     source = starter.create(tmp_path / "deck.md", "slides", theme, cover)

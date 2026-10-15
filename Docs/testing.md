@@ -11,6 +11,8 @@ uv run --group dev --project Renderers/LaTeX python -m pytest -q Renderers/LaTeX
 
 `tests/unit` 检查配置、依赖诊断、资源边界、Slides 分页及图片归一化。缺少系统工具不影响这组测试。
 
+Sheet 定向检查使用 `tests/unit/test_sheets.py` 与 `tests/integration/test_sheet_rendering.py`；覆盖方向、共用编号说明、跨页重复表头和缺失引用时保留已有输出。Web 对应 `Packages/render-web/test/sheets.test.tsx`，包括跨行内强调的中英文间距，以及代码、数学表达式和链接地址的保留。
+
 共享预览端：
 
 ```sh
@@ -43,6 +45,8 @@ python3 tools/test-install.py
 此测试需要联网或已有包缓存，复用系统 Pandoc/TeX，不替代干净操作系统上的依赖安装验证。不会运行 sudo 或安装系统软件。全部产物在临时目录，退出后清除。
 
 ## 完整本地检查
+
+Marp/VS Code 定向测试：`pnpm --filter @hypodoc/render-marp test` 与 `pnpm --filter hypodoc-vscode test`。覆盖真实 Marp 分页和标记渲染、HTML/CSS/图片边界、离线公式字体、Webview ready 握手、编辑防抖、关闭后停止更新、主题信任确认与导出对话框。API 模拟测试不替代真实 VS Code 客户端安装测试。
 
 安装好开发与 PDF 依赖后运行 `./scripts/validate-all.sh`。它执行产品测试、构建及首次使用检查，不自动装系统依赖，也不为用户工具链强制替换 Pandoc。
 

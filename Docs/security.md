@@ -32,12 +32,20 @@ network, process, or arbitrary filesystem capabilities.
 
 ## VS Code
 
+Slides are rendered in the extension host by Marp Core, with raw HTML and
+embedded scripts disabled. Source CSS directives are filtered; themes are loaded
+only after explicit user selection in a trusted workspace. Images and fonts are
+embedded locally, with realpath containment checks (including symlinks) and a
+10 MB resource limit. VSP CSS references may resolve to the selected repository's
+`shared-assets`, never to a remote service. Exported HTML has a script-free CSP.
+The preview/export commands do not execute a shell or launch a compiler.
+
 - The Webview uses a nonce CSP with `default-src 'none'` and
   `connect-src 'none'`.
 - `localResourceRoots` contains only extension build assets and the active
   document directory.
-- The extension converts only validated workspace-relative figure paths with
-  `asWebviewUri`.
+- Document figures and slide images are embedded only from validated
+  document-relative local paths. Webview UI scripts use `asWebviewUri`.
 - Webview messages are shape checked. Source navigation accepts only an integer
   line and clamps it to the active document.
 

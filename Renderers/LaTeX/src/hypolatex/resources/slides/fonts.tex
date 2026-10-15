@@ -1,8 +1,13 @@
 % Prefer the user's familiar fonts; the portable preset uses TeX Live faces.
 \usefonttheme{serif}
+\newcommand{\HypoPortableMono}{%
+  \IfFontExistsTF{LMMonoLt10-Bold}{%
+    \setmonofont{Latin Modern Mono}[BoldFont={LMMonoLt10-Bold}]%
+  }{\setmonofont{Latin Modern Mono}}%
+}
 \ifdefstring{\HypoFontPreset}{portable}{%
   \setmainfont{TeX Gyre Termes}\setsansfont{TeX Gyre Termes}%
-  \setmonofont{Latin Modern Mono}%
+  \HypoPortableMono%
   \typeout{HYPODOC-FONT: latin=TeX Gyre Termes; code=Latin Modern Mono (portable)}%
 }{%
   \IfFontExistsTF{Times New Roman}{%
@@ -14,7 +19,7 @@
   }%
   \IfFontExistsTF{Consolas}{\setmonofont{Consolas}\typeout{HYPODOC-FONT: code=Consolas}}{%
     \IfFontExistsTF{Cascadia Mono}{\setmonofont{Cascadia Mono}\typeout{HYPODOC-FONT: code=Cascadia Mono}}{%
-      \setmonofont{Latin Modern Mono}%
+      \HypoPortableMono%
       \typeout{HYPODOC-FONT-FALLBACK: code -> Latin Modern Mono}%
     }%
   }%

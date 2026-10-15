@@ -119,6 +119,7 @@ def test_slide_options_default_contract(tmp_path):
 
     options = _resolve_slide_options(module, input_path)
 
+    assert _option_value(options, "title_page") is True
     assert _option_value(options, "section_dividers") is True
     assert _option_value(options, "subsection_dividers") is False
     assert _option_value(options, "frame_title_inheritance_limit") == 3
@@ -133,6 +134,7 @@ def test_slide_options_frontmatter_overrides_are_parsed(tmp_path):
         """
         ---
         document_type: beamer
+        title_page: false
         section_dividers: false
         subsection_dividers: true
         frame_title_inheritance_limit: 1
@@ -148,6 +150,7 @@ def test_slide_options_frontmatter_overrides_are_parsed(tmp_path):
 
     options = _resolve_slide_options(module, input_path)
 
+    assert _option_value(options, "title_page") is False
     assert _option_value(options, "section_dividers") is False
     assert _option_value(options, "subsection_dividers") is True
     assert _option_value(options, "frame_title_inheritance_limit") == 1

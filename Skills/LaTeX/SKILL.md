@@ -21,7 +21,9 @@ setup 自动准备本地 Python 环境；系统安装必须先说明并确认，
 hypolatex init slides.md --template slides --theme school
 ```
 
-`--template` 可选 document、article、slides、review、cheatsheet。初始化不会覆盖现有文件。用 `hypolatex themes` 查看完整主题表。
+`--template` 可选 document、article、handout、notice、project、notes、report、slides、review、cheatsheet。初始化不会覆盖现有文件。用 `hypolatex themes` 查看完整主题表。
+
+通用文告使用 `handout`，作业要求和通知分别使用 `assignment` / `notice`。它们沿用 `profile: article`、`layout: handout`；古风主题 `ink-paper` 与白底 `plain` 均已实现。事务文书使用通用 `sheet` 模板和 `layout: sheet`，支持文字与表格混排；相同说明在带 ID 的 `.note` 中写一次，用 `[说明](#note-id)` 共用自动编号。中英文间距默认由渲染器处理。不写 `<span>`、`<div>`、私有样式块或分页注释，不用独立 HTML 脚本取代正式构建。用现有语义，图片完整保留。详见仓库 `Docs/document-types.md` 与 `Docs/handouts.md`。
 
 Slides 新主题：school（完整高校样式）、simple（简约细线）、nature（摄影封面／淡几何正文）。School 可在 frontmatter 中指定 `school_cover: standard` 或 `diagonal`。新源文件用 `profile`，不混入旧 document_type/documentclass。
 

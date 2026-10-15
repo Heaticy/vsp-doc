@@ -68,7 +68,13 @@ school_cover: diagonal
 
 `school_cover` 可选 `standard`、`diagonal`。主题与素材随包提供，普通构建不会联网克隆主题。
 
-`init --template` 可选 `document`（长文）、`article`（项目／报告）、`slides`、`review`（复习题）、`cheatsheet`（速查表）。用 `hypolatex themes` 查看全部主题；常用写法见 [写作指南](Docs/authoring.md)。
+多主题汇报可用 `hypolatex init topics.md --template slides-topics`，按 H4 保留主题归属、H5 组织图文组，外层和内层共同按实际尺寸选择布局。
+
+图文混排密集汇报可用 `hypolatex init mixed.md --template slides-dense`；文字、图片和表格按实际尺寸共同排布，详见[写作指南](Docs/authoring.md#高密度图文混排)。
+
+只做一两页正文时，使用 `hypolatex init short.md --template slides-short`：默认无封面、无章节分隔页。已有演示也可设置 `title_page: false` 关闭封面，保留 `title` 作为文档元数据。
+
+文档入口包括文稿、演示、文告与事务文书（Sheet）。`init --template` 可选 `document`（长文）、`article`（短文）、`handout`（通用文告）、`assignment`（作业要求）、`notice`（通知）、`sheet`（通用事务文书）、`project`（项目任务）、`notes`（课程笔记）、`report`（技术说明）、`slides`、`review`（复习题）、`cheatsheet`（速查表）。Article 默认首页标题区、不额外插入封面和目录；Book 保留长文结构。Sheet 支持文字与表格混排、共用编号说明，默认竖版，可选横版。层级和写法见[文档大类与模板](Docs/document-types.md)。用 `hypolatex themes` 查看主题；常用写法见[写作指南](Docs/authoring.md)。
 
 ## 不止是“编译成功”
 
@@ -78,6 +84,8 @@ school_cover: diagonal
 - PDF 仍需检查内容和排版；日志不能覆盖所有绝对定位或图片中的问题。
 
 ## 查看与交付
+
+VS Code 扩展提供 Marp Slides 实时预览、单页/连续查看、源码定位和离线 HTML 导出，不需要先安装 TeX。可选择 VSP-Marp 仓库中的本地主题 CSS；见 [VS Code 指南](Docs/vscode.md)。此路线与下述 LaTeX PDF 是不同渲染后端，高级标记尚未全部映射。
 
 交付 Markdown、实际素材和 PDF。Desktop / VS Code 用于查看；浏览器打印不等同于 LaTeX 导出。当前不输出可编辑 `.pptx` 或 `.docx`。
 

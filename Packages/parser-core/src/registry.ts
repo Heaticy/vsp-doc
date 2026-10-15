@@ -1,6 +1,6 @@
 export const SPEC_VERSION = "0.2.0-rc.1" as const;
 export const REGISTRY_DIGEST =
-  "sha256:159c5ea0f86efdc31c3d5005f1e7ebeafe5e795dec35eb822518f341d50f9768";
+  "sha256:f6d69e4861fae5e7cdc60d6be39ad8fff03a0432a48cb62d01f87a7bd72e42e8";
 
 export interface DirectiveDefinition {
   attributes: Readonly<Record<string, { required?: boolean; values?: readonly string[]; list?: boolean }>>;
@@ -12,6 +12,9 @@ export interface DirectiveDefinition {
 const title = { title: {} } as const;
 
 export const DIRECTIVES: Readonly<Record<string, DirectiveDefinition>> = {
+  dense: { attributes: { layout: { values: ["auto", "rows", "columns", "mosaic"] }, gap: {}, fontsize: {}, seed: {}, columns: {}, "column-weights": {}, "topic-order": { values: ["auto","source"] } } },
+  topic: { attributes: { title: { required: true }, layout: { values: ["auto", "rows", "columns", "mosaic"] }, after: {} }, parents: ["dense"] },
+  panel: { attributes: { title: {}, flow: { values: ["auto", "stack", "beside"] }, weight: {} }, parents: ["dense", "topic"] },
   note: { attributes: title },
   tip: { attributes: title },
   warning: { attributes: title },

@@ -42,7 +42,9 @@ portable model deliberately does not call itself `hypodoc.ir/v1`.
 
 - Parser size, complexity, syntax, profile, directive, and structural errors
   produce located diagnostics and mark the document invalid.
-- Invalid documents render a recovery panel rather than partial semantic HTML.
+- Interactive HTML previews retain readable content with block-level recovery and
+  collapsed diagnostics. Strict rendering and export validation keep invalid
+  documents marked invalid; preview recovery never turns validation into success.
 - Raw HTML has no execution path. Diagram/highlighter failures are isolated to
   their block and never run source as code.
 - Resource adapters deny remote, absolute, and traversal paths before creating

@@ -16,6 +16,7 @@ async function host() {
   const dialog = {
     showOpenDialog: vi.fn().mockResolvedValue({ canceled: true, filePaths: [] }),
     showSaveDialog: vi.fn().mockResolvedValue({ canceled: true }),
+    showMessageBoxSync: vi.fn().mockReturnValue(0),
   };
   const windows: any[] = [];
   class BrowserWindow {
@@ -42,6 +43,17 @@ async function host() {
 }
 
 describe("Electron host behavior", () => {
+  it("keeps unsaved windows open unless discard is explicitly selected", async () => {
+    const h = await host();
+    const handler = h.windows[0].webContents.on.mock.calls.find(([name]: string[]) => name === "will-prevent-unload")[1];
+    const event = { preventDefault: vi.fn() };
+    handler(event);
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    expect(h.dialog.showMessageBoxSync.mock.calls[0][1]).toMatchObject({ defaultId: 0, cancelId: 0 });
+    h.dialog.showMessageBoxSync.mockReturnValue(1);
+    handler(event);
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+  });
   it("creates an isolated window and denies new windows", async () => {
     const { windows } = await host();
     expect(windows[0].options.webPreferences).toMatchObject({

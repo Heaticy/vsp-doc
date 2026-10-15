@@ -74,6 +74,12 @@ def test_missing_tex_tool_blocks_build(monkeypatch):
     assert not diagnostics.collect_doctor_report("build").ok
 
 
+@pytest.mark.parametrize("package", ["unicode-math", "tikz"])
+def test_document_design_packages_are_checked(monkeypatch, package):
+    fake_checks(monkeypatch, {package})
+    assert not diagnostics.collect_doctor_report("build").ok
+
+
 def test_evidence_only_needs_poppler(monkeypatch):
     fake_checks(monkeypatch, {"pandoc", "latexmk", "xelatex"})
     assert diagnostics.collect_doctor_report("evidence").ok

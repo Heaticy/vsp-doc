@@ -115,7 +115,9 @@ local function raw_code_block_environment(block)
   text = text:gsub("\r\n", "\n"):gsub("\r", "\n")
 
   local nonempty_lines = 0
+  local line_count = 0
   for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+    line_count = line_count + 1
     if line:match("%S") then
       nonempty_lines = nonempty_lines + 1
     end
@@ -127,7 +129,8 @@ local function raw_code_block_environment(block)
   end
 
   return raw_block(
-    "\\begin{" .. environment .. "}\n" .. text .. "\n\\end{" .. environment .. "}"
+    "\\ifdefined\\HypoCodeNeedspace\\HypoCodeNeedspace{" .. tostring(line_count <= 8 and line_count + 3 or 5) .. "}\\fi\n"
+      .. "\\begin{" .. environment .. "}\n" .. text .. "\n\\end{" .. environment .. "}"
   )
 end
 
@@ -152,6 +155,14 @@ local function normalize_figure_width(value)
 
   if value:match("^%d*%.?%d+$") then
     return value .. "\\linewidth"
+  end
+  local percent = value:match("^(%d*%.?%d+)%%$")
+  if percent and tonumber(percent) > 0 and tonumber(percent) <= 100 then
+    return tostring(tonumber(percent) / 100) .. "\\linewidth"
+  end
+  local pixels = value:match("^(%d*%.?%d+)px$")
+  if pixels and tonumber(pixels) > 0 then
+    return tostring(tonumber(pixels) * 0.75) .. "bp"
   end
 
   local command_suffixes = {
@@ -445,6 +456,10 @@ local function normalize_table_width(value)
   if value:match("^%d*%.?%d+$") then
     return value .. "\\linewidth"
   end
+  local percent = value:match("^(%d*%.?%d+)%%$")
+  if percent and tonumber(percent) > 0 and tonumber(percent) <= 100 then
+    return tostring(tonumber(percent) / 100) .. "\\linewidth"
+  end
 
   local command_suffixes = {
     "\\linewidth",
@@ -720,6 +735,8 @@ local function table_column_count(table_block)
   return count
 end
 
+local sheet_layout = false
+
 local function table_columns(table_block, config)
   local count = table_column_count(table_block)
   if count < 1 then
@@ -735,10 +752,24 @@ local function table_columns(table_block, config)
     if colspec ~= nil then
       fallback_align = pandoc_align(colspec[1])
     end
+    local auto_weight = nil
+    if sheet_layout and trim(source.weight or "") == "" and trim(source.width or "") == "" then
+      local maximum = fallback_align == "right" and 9 or 6
+      for _, body in ipairs(table_block.bodies or {}) do
+        for _, row in ipairs(body.body or {}) do
+          local cell = row.cells[index]
+          if cell then
+            local text = pandoc.utils.stringify(cell.contents):gsub("\\HypoSheetRef{[^}]+}{(%d+)}", "[%1]")
+            maximum = math.max(maximum, math.min(utf8.len(text) or 6, 32))
+          end
+        end
+      end
+      auto_weight = tostring(maximum)
+    end
     columns[index] = {
       align = normalize_align(source.align, fallback_align),
       width = normalize_column_width(source.width, fallback_width),
-      weight = normalize_weight(source.weight),
+      weight = normalize_weight(source.weight or auto_weight),
       explicit_width = trim(source.width or "") ~= "",
     }
   end
@@ -833,7 +864,7 @@ local function add_float_caption(lines, config)
   end
 end
 
-local function render_row(row, column_count)
+local function render_row(row, column_count, numeric_mono)
   local rendered = {}
   for index = 1, column_count do
     local cell = row.cells[index]
@@ -843,7 +874,12 @@ local function render_row(row, column_count)
       if cell.row_span ~= 1 or cell.col_span ~= 1 then
         error(".table directive does not support row spans or column spans")
       end
-      rendered[#rendered + 1] = cell_latex(cell.contents)
+      local value = cell_latex(cell.contents)
+      local plain = trim(pandoc.utils.stringify(cell.contents))
+      if numeric_mono and plain:match("^[+-]?%d[%d,]*%.?%d*$") then
+        value = "{\\ttfamily " .. value .. "}"
+      end
+      rendered[#rendered + 1] = value
     end
   end
   return table.concat(rendered, " & ") .. " \\\\"
@@ -871,10 +907,10 @@ local function collect_rows(table_block)
   return head_rows, body_rows
 end
 
-local function rendered_rows(rows, column_count)
+local function rendered_rows(rows, column_count, numeric_mono)
   local rendered = {}
   for _, row in ipairs(rows) do
-    rendered[#rendered + 1] = render_row(row, column_count)
+    rendered[#rendered + 1] = render_row(row, column_count, numeric_mono)
   end
   return rendered
 end
@@ -906,14 +942,28 @@ local function render_tblr_table(config, columns, head_rows, body_rows)
   if config.striped then
     options[#options + 1] = "row{even}={bg=HypoTableStripe}"
   end
-
-  lines[#lines + 1] = "\\begin{table}[htbp]"
-  lines[#lines + 1] = "\\centering"
+  if config.flow then
+    options[#options + 1] = "rowhead=" .. (config.header and #head_rows or 0)
+    local outer = {"headsep=0pt,footsep=0pt"}
+    if config.caption == "" and config.label == "" then
+      outer[#outer + 1] = "theme=hypo-flow,label=none,entry=none"
+    else
+      outer[#outer + 1] = "caption={" .. config.caption .. "}"
+      if config.label ~= "" then outer[#outer + 1] = "label={" .. config.label .. "}" end
+    end
+    lines[#lines + 1] = "\\begingroup\\small"
+    lines[#lines + 1] = "\\begin{longtblr}[" .. table.concat(outer, ",") .. "]{"
+  else
+    lines[#lines + 1] = "\\begin{table}[htbp]"
+    lines[#lines + 1] = "\\centering"
+  end
   if config.type == "cheatsheet" then
     lines[#lines + 1] = "\\scriptsize"
   end
-  add_float_caption(lines, config)
-  lines[#lines + 1] = "\\begin{tblr}{"
+  if not config.flow then
+    add_float_caption(lines, config)
+    lines[#lines + 1] = "\\begin{tblr}{"
+  end
   lines[#lines + 1] = table.concat(options, ",")
   lines[#lines + 1] = "}"
   if config.header and #head_rows > 0 then
@@ -925,11 +975,15 @@ local function render_tblr_table(config, columns, head_rows, body_rows)
       lines[#lines + 1] = row
     end
   end
-  for _, row in ipairs(rendered_rows(body_rows, column_count)) do
+  for _, row in ipairs(rendered_rows(body_rows, column_count, config.numeric_mono)) do
     lines[#lines + 1] = row
   end
-  lines[#lines + 1] = "\\end{tblr}"
-  lines[#lines + 1] = "\\end{table}"
+  if config.flow then
+    lines[#lines + 1] = "\\end{longtblr}\\endgroup"
+  else
+    lines[#lines + 1] = "\\end{tblr}"
+    lines[#lines + 1] = "\\end{table}"
+  end
   return raw_block(table.concat(lines, "\n"))
 end
 
@@ -1005,10 +1059,11 @@ local function render_controlled_table(div)
   local content, yaml_config = consume_table_yaml(div.content)
   local table_block = controlled_table_from_content(content)
   local config = table_config(div, yaml_config)
+  config.flow, config.numeric_mono = sheet_layout, sheet_layout
   local columns = table_columns(table_block, config)
   local head_rows, body_rows = collect_rows(table_block)
 
-  if config.long then
+  if config.long and not config.flow then
     return render_long_table(config, columns, head_rows, body_rows)
   end
   return render_tblr_table(config, columns, head_rows, body_rows)
@@ -1413,7 +1468,7 @@ function Div(div)
   local environment = environments[directive]
   if environment ~= nil then
     if directive == "question" then
-      local label = latex_escape(attr(div, "label"))
+      local label = normalize_label(attr(div, "label"))
       local title = latex_escape(attr(div, "title"))
       local numbered = lower_trim(attr(div, "numbered"))
       local style = normalize_question_style(attr(div, "style"))
@@ -1450,11 +1505,19 @@ function Div(div)
   end
 
   if directive == "figure" then
+    local source = attr(div, "src")
+    if source == "" or source:find("[\\{}%%#%c]") or source:match("^/")
+      or source:match("^[%a][%w+.-]*:") then
+      error("figure src must be a plain relative resource path")
+    end
+    for segment in source:gmatch("[^/]+") do
+      if segment == "." or segment == ".." then error("figure src must stay inside resource roots") end
+    end
     return raw_block(
       "\\HypoFigureEx{"
-        .. latex_escape(attr(div, "label"))
+        .. normalize_label(div.identifier ~= "" and div.identifier or attr(div, "label"))
         .. "}{"
-        .. latex_escape(attr(div, "src"))
+        .. "\\detokenize{" .. source .. "}"
         .. "}{"
         .. latex_escape(attr(div, "caption"))
         .. "}{"
@@ -1499,3 +1562,20 @@ function Meta(meta)
   end
   return meta
 end
+
+return {
+  { Pandoc = function(doc)
+      sheet_layout = pandoc.utils.stringify(doc.meta.layout or "") == "sheet"
+      if not sheet_layout then return doc end
+      return doc:walk({traverse = "topdown", Div = function(div)
+        if directive_for_div(div) == "table" then return div, false end
+      end, Table = function(tbl)
+        local config = table_config(pandoc.Div({}), nil)
+        config.flow, config.numeric_mono = true, true
+        config.caption = latex_escape(pandoc.utils.stringify(tbl.caption.long))
+        local head, body = collect_rows(tbl)
+        return render_tblr_table(config, table_columns(tbl, config), head, body)
+      end})
+    end },
+  { Header = Header, CodeBlock = CodeBlock, Div = Div, Meta = Meta },
+}

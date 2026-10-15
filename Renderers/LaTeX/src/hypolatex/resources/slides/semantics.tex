@@ -23,7 +23,7 @@
 \NewDocumentEnvironment{HypoHint}{O{} O{} +b}{\begin{ThemeBlock}{tip}{#1}#3\end{ThemeBlock}}{}
 \NewDocumentEnvironment{HypoAnswer}{O{} O{} +b}{\ifHypoShowAnswers\begin{ThemeBlock}{info}{#1}#3\end{ThemeBlock}\fi}{}
 \NewDocumentEnvironment{HypoSolution}{O{} O{} +b}{\ifHypoShowAnswers\begin{ThemeBlock}{info}{#1}#3\end{ThemeBlock}\fi}{}
-\NewDocumentEnvironment{HypoQA}{O{} O{} +b}{#3}{}
+\NewDocumentEnvironment{HypoQA}{O{} O{} +b}{\ifstrempty{#1}{}{{\bfseries #1}\par\smallskip}#3}{}
 \NewDocumentCommand{\HypoFigureEx}{m m m m m}{%
   \begin{figure}\centering
   \includegraphics[width=#4,height=0.50\textheight,keepaspectratio]{#2}%

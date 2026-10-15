@@ -8,6 +8,7 @@
     "./styles.css": "./src/styles.css"
   },
   "scripts": {
+    "export:handout": "tsx --tsconfig tsconfig.json tools/export-handout.tsx",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
@@ -18,7 +19,7 @@
     "@hypodoc/render-model": "workspace:*",
     "@hypodoc/theme": "workspace:*",
     "dompurify": "3.4.13",
-    "katex": "0.18.1",
+    "katex": "0.16.47",
     "lucide-react": "1.28.0",
     "mermaid": "11.16.1",
     "react": "19.2.8",
@@ -31,6 +32,7 @@
     "shiki": "4.4.2"
   },
   "devDependencies": {
+    "esbuild": "0.28.1",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.4",
     "jsdom": "26.1.0",

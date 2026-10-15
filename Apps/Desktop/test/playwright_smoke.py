@@ -74,14 +74,14 @@ def desktop_flow(page: Page, console_errors: list[str]) -> None:
     assert_layout(page)
     assert page.get_by_text("HypoDoc", exact=True).is_visible()
     assert page.get_by_role("button", name="Split").get_attribute("aria-pressed") == "true"
-    assert page.get_by_text("Spec 0.2.0-rc.1", exact=True).is_visible()
+    assert page.locator(".save-status").inner_text() == "No unsaved changes"
     assert page.locator('[data-pane="editor"]').is_visible()
     assert page.locator('[data-pane="preview"]').is_visible()
     screenshot(page, "desktop-light-split.png")
 
     page.get_by_role("button", name="Read", exact=True).click()
     page.locator('[data-pane="preview"]').wait_for()
-    assert page.locator('[data-pane="editor"]').count() == 0
+    assert not page.locator('[data-pane="editor"]').is_visible()
     screenshot(page, "desktop-light-read.png")
 
     page.get_by_role("button", name="More document actions").click()
@@ -98,10 +98,10 @@ def desktop_flow(page: Page, console_errors: list[str]) -> None:
     page.keyboard.press("Control+A")
     page.keyboard.insert_text("# Unsafe\n\n<script>alert(1)</script>\n")
     page.get_by_role("button", name="Read", exact=True).click()
-    page.get_by_text("Preview paused", exact=True).wait_for()
+    page.locator(".hd-document").get_by_text("Unsafe", exact=True).wait_for()
     assert page.locator("script").filter(has_text="alert(1)").count() == 0
-    assert page.get_by_text("UNSAFE_RAW_HTML", exact=True).is_visible()
-    screenshot(page, "desktop-fail-closed.png")
+    assert page.locator(".hd-preview-notice").is_visible()
+    screenshot(page, "desktop-local-recovery.png")
     assert not console_errors, console_errors
 
 

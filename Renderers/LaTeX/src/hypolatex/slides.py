@@ -22,6 +22,7 @@ class SlidesError(ValueError):
 
 
 _OPTION_NAMES = (
+    "title_page",
     "section_dividers",
     "subsection_dividers",
     "frame_title_inheritance_limit",
@@ -49,6 +50,7 @@ _DEFAULT_IMAGE_HEIGHT_CAP = r"0.75\textheight"
 class SlideOptions(Mapping[str, object]):
     """Resolved options for the AI-friendly slides Markdown contract."""
 
+    title_page: bool = True
     section_dividers: bool = True
     subsection_dividers: bool = False
     frame_title_inheritance_limit: int = 3
@@ -139,6 +141,8 @@ def _read_input_text(input_path_or_text: Path | str | os.PathLike[str]) -> str:
 
 def _options_from_mapping(values: Mapping[str, str]) -> SlideOptions:
     kwargs: dict[str, object] = {}
+    if "title_page" in values:
+        kwargs["title_page"] = _parse_bool("title_page", values["title_page"])
     if "section_dividers" in values:
         kwargs["section_dividers"] = _parse_bool(
             "section_dividers", values["section_dividers"]
@@ -168,6 +172,7 @@ def _coerce_options(options: SlideOptions | Mapping[str, Any]) -> SlideOptions:
     if isinstance(options, SlideOptions):
         return options
     return SlideOptions(
+        title_page=bool(options.get("title_page", True)),
         section_dividers=bool(options.get("section_dividers", True)),
         subsection_dividers=bool(options.get("subsection_dividers", False)),
         frame_title_inheritance_limit=int(

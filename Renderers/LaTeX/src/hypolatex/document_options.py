@@ -18,7 +18,7 @@ SUPPORTED_ANSWER_MODES = ("student", "review", "teacher")
 DEFAULT_DOCUMENT_TYPE = "book"
 SUPPORTED_DOCUMENT_TYPES = ("book", "article", "beamer")
 DEFAULT_LAYOUT = "standard"
-SUPPORTED_LAYOUTS = ("standard", "cheatsheet")
+SUPPORTED_LAYOUTS = ("standard", "cheatsheet", "handout", "sheet")
 DEFAULT_BEAMER_PALETTE = "red"
 SUPPORTED_BEAMER_PALETTES = ("red", "blue", "yellow", "gray", "mono")
 DEFAULT_BEAMER_ASPECTRATIO = "169"
@@ -227,6 +227,8 @@ def resolve_document_options(
         if frontmatter_layout is None
         else validate_layout(frontmatter_layout)
     )
+    if layout in {"handout", "sheet"} and document_type != "article":
+        raise DocumentOptionsError(f"layout: {layout} requires profile: article.")
 
     if answer_mode is not None:
         return DocumentOptions(
@@ -272,6 +274,15 @@ def _resolve_beamer_options(
 
     frontmatter_palette = optional_scalar(metadata, "palette")
     frontmatter_aspectratio = optional_scalar(metadata, "aspectratio")
+    frontmatter_size = optional_scalar(metadata, "size")
+    size_aliases = {"16:9": "169", "4:3": "43", "16:10": "1610", "5:4": "54", "14:9": "149", "3:2": "32"}
+    if frontmatter_size is not None:
+        if frontmatter_size not in size_aliases:
+            raise DocumentOptionsError(f"Unsupported slide size: {frontmatter_size!r}.")
+        alias = size_aliases[frontmatter_size]
+        if frontmatter_aspectratio is not None and frontmatter_aspectratio != alias:
+            raise DocumentOptionsError("size and aspectratio describe conflicting slide ratios.")
+        frontmatter_aspectratio = alias
     frontmatter_footline = optional_scalar(metadata, "footline")
 
     return {

@@ -85,6 +85,17 @@ describe("renderer model", () => {
     expect(deck.preambleNodes.some((node) => node.type === "thematicBreak")).toBe(true);
   });
 
+  it("can hide the cover without losing title metadata or navigation context", () => {
+    const parsed = parseHypoDoc("---\nprofile: beamer\ntitle: Short report\ntitle_page: false\nsection_dividers: false\nsubsection_dividers: false\n---\n# Part\n## Section\n### Result\nEvidence.\n");
+    const deck = createSlideDeck(createRenderDocument(parsed));
+    expect(deck.valid).toBe(true);
+    expect(deck.title).toBe("Short report");
+    expect(deck.metadata.title).toBe("Short report");
+    expect(deck.frames.map(frame => frame.kind)).toEqual(["content"]);
+    expect(deck.frames[0]?.part?.title).toBe("Part");
+    expect(deck.frames[0]?.section?.title).toBe("Section");
+  });
+
   it("assigns a separator followed by an explicit H3 to the new frame", () => {
     const parsed = parseHypoDoc(
       "---\nprofile: beamer\nsection_dividers: false\n---\n### One\nFirst.\n---\n### Two\nSecond.\n",

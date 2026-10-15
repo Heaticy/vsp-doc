@@ -5,8 +5,6 @@ import {
   CircleHelp,
   ClipboardCheck,
   FileCheck2,
-  Flag,
-  Image as ImageIcon,
   Info,
   Lightbulb,
   ListChecks,
@@ -18,19 +16,30 @@ import {
   Target,
   TriangleAlert,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 
-import type { DirectiveNode, HypoDocNode } from "@hypodoc/parser-core";
+import type { DirectiveNode, HeadingNode, HypoDocNode } from "@hypodoc/parser-core";
 import type { HypoDocRenderDocument, HypoDocSlideDeck, SlideFrame } from "@hypodoc/render-model";
+import { sheetNoteNumbers } from "@hypodoc/render-model";
 
 import { AsyncCode } from "./AsyncCode";
+import { DenseLayout } from "./DenseLayout";
+import { normalizeDense } from "@hypodoc/render-model";
 import { Markdown } from "./Markdown";
 import { MermaidBlock } from "./MermaidBlock";
+import { SheetNotes, SheetTypography } from "./SheetContext";
+import { spaceCjkText } from "./cjk-spacing";
+import { RecoverableBlock } from "./RecoverableBlock";
+import { PreviewDiagnostics } from "./PreviewDiagnostics";
+import { WorkspaceImage, figureWidth } from "./WorkspaceImage";
+import { HeadingAnchors, OpenDocumentLink, SourceNavigation, headingAnchors, headingText, navigateOnDoubleClick, followDocumentAnchor } from "./DocumentContext";
 
 export interface HypoDocRendererProps {
   document: HypoDocRenderDocument;
+  mode?: "strict" | "preview";
   resolveResource?: (relativePath: string) => string | null;
   onNavigateSource?: (line: number) => void;
+  onOpenLink?: (href: string) => void;
 }
 
 export interface HypoDocSlideDeckRendererProps {
@@ -69,28 +78,39 @@ function titleFor(node: DirectiveNode): string {
 
 function FigureNode({ node, resolveResource }: { node: DirectiveNode; resolveResource?: HypoDocRendererProps["resolveResource"] }) {
   const source = typeof node.attributes.src === "string" ? node.attributes.src : "";
-  const resolved = resolveResource?.(source) ?? null;
   const caption = typeof node.attributes.caption === "string" ? node.attributes.caption : source;
   return (
-    <figure className="hd-figure" id={node.sourceId ?? undefined}>
-      {resolved ? (
-        <img src={resolved} alt={caption} loading="lazy" />
-      ) : (
-        <div className="hd-figure-placeholder">
-          <ImageIcon aria-hidden="true" size={28} />
-          <span>{source || "Figure source unavailable"}</span>
-        </div>
-      )}
+    <><figure className="hd-figure" id={node.sourceId ?? undefined} style={{ width: figureWidth(node.attributes.width) }}>
+      <WorkspaceImage src={source} alt={caption || "图片不可用"} resolveResource={resolveResource} />
       {caption ? <figcaption>{caption}</figcaption> : null}
-    </figure>
+    </figure>{renderNodes(node.children, resolveResource)}</>
   );
 }
 
 function Directive({ node, resolveResource }: { node: DirectiveNode; resolveResource?: HypoDocRendererProps["resolveResource"] }) {
+  const notes = useContext(SheetNotes);
+  const noteNumber = node.sourceId ? notes.get(node.sourceId) : undefined;
+  if (node.name === "dense") {const normalized=normalizeDense(node);return <DenseLayout node={normalized}>{renderNodes(normalized.children, resolveResource)}</DenseLayout>;}
+  if (node.name === "topic") return <div className="hd-topic" role="group" data-topic-id={node.sourceId??node.id} data-after={String(node.attributes.after??'')}>
+    <h4 className="hd-topic-title">{String(node.attributes.title??'')}</h4>
+    <div className="hd-topic-body hd-dense" data-layout={node.attributes.layout?String(node.attributes.layout):undefined}>{renderNodes(node.children,resolveResource)}</div>
+  </div>;
+  if (node.name === "panel") return <div className="hd-panel" id={node.sourceId ?? undefined} data-flow={String(node.attributes.flow??'auto')} data-weight={String(node.attributes.weight??1)}>
+    {node.attributes.title ? <div className="hd-panel-title">{String(node.attributes.title)}</div> : null}
+    <div className="hd-panel-content">{renderNodes(node.children, resolveResource)}</div>
+  </div>;
+  if (node.name === "note" && noteNumber !== undefined) {
+    return <section className="hd-sheet-note" id={node.sourceId!}>
+      <span className="hd-sheet-note-marker">[{noteNumber}]</span>
+      <div>{renderNodes(node.children, resolveResource)}</div>
+    </section>;
+  }
   if (node.name === "figure") return <FigureNode node={node} resolveResource={resolveResource} />;
   if (node.name === "ref") {
     const target = typeof node.attributes.target === "string" ? node.attributes.target : "";
-    return <a className="hd-reference" href={`#${target}`}>See {target}</a>;
+    const number = notes.get(target);
+    if (number !== undefined) return <sup className="hd-note-reference"><a href={`#${target}`} aria-label={`说明 ${number}`}>[{number}]</a></sup>;
+    return <><a className="hd-reference" href={`#${target}`}>{target ? `See ${target}` : "[引用未完成]"}</a>{renderNodes(node.children, resolveResource)}</>;
   }
   if (node.name === "choice") {
     return (
@@ -104,15 +124,17 @@ function Directive({ node, resolveResource }: { node: DirectiveNode; resolveReso
     return <div className="hd-choices">{renderNodes(node.children, resolveResource)}</div>;
   }
   if (node.name === "table") {
+    const density = ["compact", "comfortable"].includes(String(node.attributes.density)) ? String(node.attributes.density) : "normal";
     return (
-      <figure className="hd-controlled-table" id={node.sourceId ?? undefined}>
+      <figure className="hd-controlled-table" id={node.sourceId ?? undefined} style={{ width: node.attributes.width ? figureWidth(node.attributes.width) : "100%" }} data-density={density}>
         {node.attributes.caption ? <figcaption>{String(node.attributes.caption)}</figcaption> : null}
         {renderNodes(node.children, resolveResource)}
       </figure>
     );
   }
 
-  const Icon = icons[node.name] ?? Flag;
+  const Icon = icons[node.name];
+  if (!Icon) return <div data-directive={node.name}>{renderNodes(node.children, resolveResource)}</div>;
   const assessment = ["qa", "question", "hint", "answer", "solution"].includes(node.name);
   return (
     <section
@@ -135,18 +157,16 @@ function Directive({ node, resolveResource }: { node: DirectiveNode; resolveReso
 function renderNode(node: HypoDocNode, resolveResource?: HypoDocRendererProps["resolveResource"]): ReactNode {
   switch (node.type) {
     case "markdown":
-      return <Markdown key={node.id} value={node.value} />;
-    case "heading": {
-      const Tag = `h${node.depth}` as "h1";
-      return <Tag key={node.id} id={node.id}>{node.text}</Tag>;
-    }
+      return <Markdown key={node.id} value={node.value} resolveResource={resolveResource} sourceLine={node.position.start.line} />;
+    case "heading":
+      return <DocumentHeading node={node} />;
     case "thematicBreak":
       return <hr key={node.id} />;
     case "code":
       return node.language === "mermaid" ? (
         <MermaidBlock key={node.id} code={node.value} />
       ) : (
-        <AsyncCode key={node.id} code={node.value} language={node.language ?? "text"} />
+        <AsyncCode key={node.id} code={node.value} language={node.language ?? "text"} sourceLine={node.position.start.line} />
       );
     case "directive":
       return <Directive key={node.id} node={node} resolveResource={resolveResource} />;
@@ -154,7 +174,24 @@ function renderNode(node: HypoDocNode, resolveResource?: HypoDocRendererProps["r
 }
 
 function renderNodes(nodes: HypoDocNode[], resolveResource?: HypoDocRendererProps["resolveResource"]): ReactNode {
-  return nodes.map((node) => renderNode(node, resolveResource));
+  return nodes.map((node, index) => <RecoverableBlock key={`${node.id}:${index}`} node={node}>
+    <NodeContent node={node} resolveResource={resolveResource} />
+  </RecoverableBlock>);
+}
+
+function DocumentHeading({ node }: { node: HeadingNode }) {
+  const anchors = useContext(HeadingAnchors);
+  const navigate = useContext(SourceNavigation);
+  const label = anchors.get(node.id) ?? { id: node.id, text: headingText(node.text).text };
+  const Tag = `h${node.depth}` as "h1";
+  return <Tag id={label.id} data-source-line={node.position.start.line} onDoubleClick={event => navigateOnDoubleClick(event, navigate, node.position.start.line)}>
+    {label.id !== node.id ? <span className="hd-source-anchor" id={node.id} aria-hidden="true" /> : null}
+    <Markdown value={label.text} inline />
+  </Tag>;
+}
+
+function NodeContent({ node, resolveResource }: { node: HypoDocNode; resolveResource?: HypoDocRendererProps["resolveResource"] }) {
+  return renderNode(node, resolveResource);
 }
 
 function FrameSurface({
@@ -310,12 +347,43 @@ function BlockedPreview({ document, onNavigateSource }: Pick<HypoDocRendererProp
   );
 }
 
-export function HypoDocRenderer({ document, resolveResource, onNavigateSource }: HypoDocRendererProps) {
-  if (!document.valid) return <BlockedPreview document={document} onNavigateSource={onNavigateSource} />;
-  return (
-    <article className="hd-document" data-profile={document.profile}>
-      {document.metadata.subtitle ? <p className="hd-subtitle">{String(document.metadata.subtitle)}</p> : null}
-      {renderNodes(document.nodes, resolveResource)}
+export function HypoDocRenderer({ document, mode = "strict", resolveResource, onNavigateSource, onOpenLink }: HypoDocRendererProps) {
+  if (!document.valid && mode === "strict") return <BlockedPreview document={document} onNavigateSource={onNavigateSource} />;
+  const anchors = headingAnchors(document.nodes);
+  const wrap = (content: ReactNode) => <OpenDocumentLink.Provider value={onOpenLink}><SourceNavigation.Provider value={onNavigateSource}><HeadingAnchors.Provider value={anchors}>{content}</HeadingAnchors.Provider></SourceNavigation.Provider></OpenDocumentLink.Provider>;
+  const handout = document.metadata.layout === "handout";
+  const sheet = document.metadata.layout === "sheet";
+  const inkPaper = handout && document.metadata.theme === "ink-paper";
+  if (sheet) return wrap(<SheetTypography.Provider value={true}><SheetNotes.Provider value={sheetNoteNumbers(document.nodes)}>
+    <article className={`hd-document hd-sheet${document.metadata.orientation === "landscape" ? " hd-sheet-landscape" : ""}`} data-profile={document.profile} onClick={followDocumentAnchor}>
+      {mode === "preview" ? <PreviewDiagnostics diagnostics={document.diagnostics} onNavigateSource={onNavigateSource} /> : null}
+      <header className="hd-sheet-title">
+        <h1>{spaceCjkText(document.title)}</h1>
+        {document.metadata.subtitle ? <p>{spaceCjkText(String(document.metadata.subtitle))}</p> : null}
+        {document.metadata.author ? <p>{spaceCjkText(String(document.metadata.author))}</p> : null}
+        {document.metadata.date ? <p className="hd-sheet-date">{String(document.metadata.date)}</p> : null}
+      </header>
+      <div className="hd-sheet-content">{renderNodes(document.nodes, resolveResource)}</div>
+    </article>
+  </SheetNotes.Provider></SheetTypography.Provider>);
+  const hasTitle = typeof document.metadata.title === "string" && document.metadata.title.trim().length > 0;
+  const first = document.nodes[0];
+  const duplicateTitle = hasTitle && first?.type === "heading" && first.depth === 1 && headingText(first.text).text.trim() === document.title;
+  const bodyNodes = duplicateTitle ? document.nodes.slice(1) : document.nodes;
+  return wrap(
+    <article className={`hd-document${handout ? " hd-handout" : ""}${inkPaper ? " hd-ink-paper" : ""}`} data-profile={document.profile} onClick={followDocumentAnchor}>
+      {mode === "preview" ? <PreviewDiagnostics diagnostics={document.diagnostics} onNavigateSource={onNavigateSource} /> : null}
+      {handout ? <header className="hd-handout-title">
+        <p className="hd-handout-byline">{String(document.metadata.course ?? "")} {String(document.metadata.date ?? "")}</p>
+        <h1>{document.title}</h1>
+        {document.metadata.subtitle ? <p className="hd-subtitle">{String(document.metadata.subtitle)}</p> : null}
+        {document.metadata.author ? <p>{String(document.metadata.author)}</p> : null}
+      </header> : hasTitle ? <header className="hd-document-title" onDoubleClick={event => navigateOnDoubleClick(event, onNavigateSource, duplicateTitle ? first.position.start.line : 1)}>
+        <h1 id={duplicateTitle ? anchors.get(first.id)?.id : undefined}>{duplicateTitle ? <span className="hd-source-anchor" id={first.id} aria-hidden="true" /> : null}<Markdown value={document.title} inline /></h1>
+        {document.metadata.subtitle ? <p className="hd-subtitle"><Markdown value={String(document.metadata.subtitle)} inline /></p> : null}
+        {document.metadata.author || document.metadata.date ? <p className="hd-document-byline">{spaceCjkText([document.metadata.author, document.metadata.date].filter(Boolean).map(String).join(" · "))}</p> : null}
+      </header> : document.metadata.subtitle ? <p className="hd-subtitle">{String(document.metadata.subtitle)}</p> : null}
+      {handout ? <div className="hd-handout-content">{renderNodes(document.nodes, resolveResource)}</div> : renderNodes(bodyNodes, resolveResource)}
     </article>
   );
 }

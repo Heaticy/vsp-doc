@@ -10,6 +10,15 @@
 
 \UseTblrLibrary{booktabs}
 
+% In-flow documents share the same tblr styling, with page breaking provided
+% by longtblr. Uncaptioned tables do not add caption/continuation furniture.
+\NewTblrTheme{hypo-flow}{%
+  \SetTblrTemplate{caption}{empty}%
+  \SetTblrTemplate{capcont}{empty}%
+  \SetTblrTemplate{conthead}{empty}%
+  \SetTblrTemplate{contfoot}{empty}%
+}
+
 \providecolor{HypoTableStripe}{HTML}{F6F8FA}
 \providecolor{HypoTableHead}{HTML}{1F2933}
 \providecolor{HypoTableHeadFg}{HTML}{FFFFFF}

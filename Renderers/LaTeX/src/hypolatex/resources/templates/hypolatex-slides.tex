@@ -16,14 +16,14 @@
 \setbeamerfont{subtitle}{family=\rmfamily,size=\normalsize}
 \setbeamerfont{frametitle}{family=\rmfamily,series=\bfseries,size=\large}
 \setbeamerfont{framesubtitle}{family=\rmfamily,size=\small}
-\setbeamerfont{block title}{family=\rmfamily,series=\bfseries,size=\normalsize}
+\setbeamerfont{block title}{family=\rmfamily,series=\bfseries,size=\small}
 \setbeamerfont{block body}{family=\rmfamily,size=\normalsize}
 \setbeamerfont{section in head/foot}{family=\rmfamily,size=\tiny}
 \setbeamerfont{title in head/foot}{family=\rmfamily,size=\scriptsize}
 \setbeamerfont{author in head/foot}{family=\rmfamily,size=\scriptsize}
 \setbeamerfont{date in head/foot}{family=\rmfamily,size=\scriptsize}
 \setbeamersize{text margin left=9mm,text margin right=9mm}
-\setbeamertemplate{caption}[numbered]
+$if(hypo_number_figures)$\setbeamertemplate{caption}[numbered]$else$\setbeamertemplate{caption}[default]$endif$
 \setbeamerfont{caption}{family=\rmfamily,size=\footnotesize}
 \setlength{\parskip}{0.3em}
 \providecommand{\tightlist}{\setlength{\itemsep}{3pt}\setlength{\parskip}{0pt}}
@@ -52,7 +52,7 @@
 $if(section_dividers)$\AtBeginSection[]{\begin{frame}\sectionpage\end{frame}}$else$\AtBeginSection[]{}$endif$
 $if(subsection_dividers)$\AtBeginSubsection[]{\begin{frame}\subsectionpage\end{frame}}$else$\AtBeginSubsection[]{}$endif$
 \begin{document}
-\ExperimentTitle
+$if(title_page)$\ExperimentTitle$endif$
 % BEGIN SHARED CONTENT — identical in all three .tex outputs.
 $body$
 % END SHARED CONTENT
