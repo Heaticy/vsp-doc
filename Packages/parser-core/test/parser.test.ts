@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { parseHypoDoc } from "../src";
 
 const fixture = readFileSync(resolve(import.meta.dirname, "../../../research/fixtures/portable-surface.md"), "utf8");
-const specFixtures = resolve(import.meta.dirname, "../../../Spec/fixtures");
+const specFixtures = resolve(import.meta.dirname, "fixtures");
 
 describe("parseHypoDoc", () => {
   it("preserves the required portable surface and nested directive order", () => {
