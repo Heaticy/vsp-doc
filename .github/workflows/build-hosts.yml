@@ -1,14 +1,7 @@
 name: Build Hosts
 
 on:
-  workflow_call:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - "Apps/Desktop/**"
-      - "Extensions/VSCode/**"
-      - "Packages/**"
-      - "pnpm-lock.yaml"
 
 permissions:
   contents: read

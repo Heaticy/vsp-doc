@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prepare a private CLI environment; system installation requires opt-in.
 
-No Node.js, Spec checkout, shell-profile edits or global Python changes.
+No Node.js, shell-profile edits or global Python changes.
 """
 import argparse
 import json
@@ -33,23 +33,34 @@ def run(command):
     subprocess.run(list(map(str, command)), check=True)
 
 
+def is_managed(path):
+    if not path.is_file() or path.is_symlink():
+        return False
+    return any(LAUNCHER_MARKER in line for line in path.read_text(errors="replace").splitlines()[:2])
+
+
 def install_launcher(cli, enabled):
     if not enabled:
         return None
     if os.name == "nt":
         directory = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "HypoDoc/bin"
-        target = directory / "hypolatex.cmd"
+        target = directory / "hypodoc.cmd"
+        stale = directory / "hypolatex.cmd"
         content = f'@rem {LAUNCHER_MARKER}\n@"' + str(cli).replace("%", "%%") + '" %*\n'
     else:
         directory = Path.home() / ".local/bin"
-        target = directory / "hypolatex"
+        target = directory / "hypodoc"
+        stale = directory / "hypolatex"
         content = f"#!/bin/sh\n# {LAUNCHER_MARKER}\nexec " + shlex.quote(str(cli)) + ' "$@"\n'
+    if is_managed(stale):
+        stale.unlink()
+        print(f"已删除旧命令：{stale}")
     directory.mkdir(parents=True, exist_ok=True)
     if target.exists() or target.is_symlink():
         existing = target.read_text(errors="replace") if target.is_file() and not target.is_symlink() else ""
         if existing == content:
             pass
-        elif any(LAUNCHER_MARKER in line for line in existing.splitlines()[:2]):
+        elif is_managed(target):
             target.write_text(content, encoding="utf-8")
             print(f"已更新 HypoDoc 用户命令：{target}")
         else:
@@ -69,7 +80,7 @@ def install_launcher(cli, enabled):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--install-system", action="store_true", help="Explicit opt-in: install the printed apt packages (may use GBs of disk)")
-    parser.add_argument("--no-launcher", action="store_true", help="Do not create a user-local hypolatex command")
+    parser.add_argument("--no-launcher", action="store_true", help="Do not create a user-local hypodoc command")
     parser.add_argument("--dry-run", action="store_true", help="Print the plan without changing anything")
     args = parser.parse_args()
     if sys.version_info < (3, 11):
@@ -90,7 +101,7 @@ def main():
     if args.install_system:
         if not plan:
             parser.error("自动系统安装目前仅支持 apt 系 Linux；其他平台请使用官方安装器。")
-        print("按 --install-system 的明确授权执行；不会安装 Node.js 或配置 Spec。", flush=True)
+        print("按 --install-system 的明确授权执行；不会安装 Node.js。", flush=True)
         for command in plan:
             run(command)
 
@@ -110,8 +121,8 @@ def main():
         parser.error(f"无法创建虚拟环境：{exc}。Ubuntu/Debian 可先安装 python3-venv；补齐后可安全重试。")
     binary = environment / ("Scripts" if os.name == "nt" else "bin")
     python = binary / ("python.exe" if os.name == "nt" else "python")
-    cli = binary / ("hypolatex.exe" if os.name == "nt" else "hypolatex")
-    project = ROOT / "Renderers/LaTeX"
+    cli = binary / ("hypodoc.exe" if os.name == "nt" else "hypodoc")
+    project = ROOT
     if uv:
         run([uv, "pip", "install", "--python", python, "--editable", project])
     else:
@@ -129,8 +140,8 @@ def main():
     for check in report["required"]:
         print(f"[{'OK' if check['ok'] else '缺失'}] {check['name']}: {check['detail']}")
     if report["ok"]:
-        print("环境就绪。下一步：hypolatex init slides.md --template slides --theme school")
-        print("然后：hypolatex build slides.md")
+        print("环境就绪。下一步：hypodoc init slides.md --template slides --theme school")
+        print("然后：hypodoc build slides.md")
     else:
         print("Python CLI 已就绪，但 PDF 工具链未完整。补齐上述依赖后重新运行 setup 即可。")
         if plan:
