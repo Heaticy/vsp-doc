@@ -5,11 +5,11 @@
 ## 开始使用
 
 ```sh
-hypolatex init assignment.md --template assignment
-hypolatex build assignment.md --strict
+hypodoc init assignment.md --template assignment
+hypodoc build assignment.md --strict
 
-hypolatex init notice.md --template notice
-hypolatex build notice.md --strict
+hypodoc init notice.md --template notice
+hypodoc build notice.md --strict
 ```
 
 - `handout` 是通用文告起步模板，使用 `profile: article`、`layout: handout`、`theme: plain`。
@@ -88,18 +88,18 @@ pnpm --filter @hypodoc/render-web export:handout /absolute/path/assignment.md /a
 ## 规范与校验边界
 
 - `profile: article` 和 `.info`、`.requirement`、`.note`、`.figure` 等语义不变。
-- `layout: handout`、`theme: ink-paper`、`course`、`number_headings` 作为显式注册的渲染提示，经参考工具的 `compatibility` 模式验证并隔离到 sidecar，不进入核心语义。
+- `layout: handout`、`theme: ink-paper`、`course`、`number_headings` 是渲染提示，不改变正文语义。
 - `course` 是显示用课程标签；`number_headings` 接受布尔值。不要给元数据任意增加 CSS 或脚本。
 - 文告构建拒绝原始 HTML/TeX、私有块名和未登记的块属性；代码块中的示例文本保持字面内容。
-- LaTeX 内置的块词汇快照从 Spec 注册表投影生成，并有漂移测试；它是能力保护层，不是新的共享规范。完整参考校验仍由 Spec 提供。
+- 允许的块和属性列在 `src/hypodoc/resources/documents/directives.json`。
 
 ## 回归检查
 
 ```sh
-python -m pytest tests/unit/test_handouts.py tests/integration/test_handout_rendering.py
+uv run --group dev python -m pytest tests/unit/test_handouts.py tests/integration/test_handout_rendering.py
 pnpm --filter @hypodoc/parser-core test
 pnpm --filter @hypodoc/render-model test
 pnpm --filter @hypodoc/render-web test
 ```
 
-第一条从 `Renderers/LaTeX` 运行，其余从仓库根目录运行。回归包括：原生模板、旧 Article 行为、粗体强调、保留已有输出、代码字面内容、资源边界、规范词汇同步及 Web/LaTeX 背景一致性。最终用户文档还需检查实际 PDF 与长图。
+均从仓库根目录运行。回归包括：原生模板、旧 Article 行为、粗体强调、保留已有输出、代码字面内容、资源边界及 Web/LaTeX 背景一致性。最终用户文档还需检查实际 PDF 与长图。

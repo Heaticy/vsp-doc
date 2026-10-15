@@ -5,14 +5,14 @@
 ## 进入工作
 
 1. 阅读 [README](../README.md)，确认用户要文档还是 Slides、读者是谁、内容来自哪里。缺少材料时问清楚，不凭空补造事实或来源。
-2. 没有本地仓库时，通过 README 的 HTTPS 地址克隆。普通生成工作不需要 Spec 子模块或 Node.js。
+2. 没有本地仓库时，通过 README 的 HTTPS 地址克隆。普通生成工作不需要 Node.js。
 3. 按 [安装指南](installation.md) 运行 `python3 scripts/setup.py`，复用已有工具。系统安装、大体积下载或修改全局设置先说明并确认，不擅自添加 `--install-system`。
 4. 阅读 [LaTeX Skill](../Skills/LaTeX/SKILL.md)。直接阅读即可，不要求用户先把 Skill 注册到某种 AI 产品；需要长期安装时，保留整个 Skill 目录及其 references、templates。
 
 ## 从材料到成品
 
 - 根据用户材料组织标题、大纲和内容。长文先给结构，Slides 每页聚焦一个观点；不要把长段落机械地塞到幻灯片中。
-- 用 `hypolatex init` 从五个内置模板中创建源文件。图片保存在源文件旁的 `assets/`，用户文档不要混进工具源码目录。
+- 用 `hypodoc init` 从五个内置模板中创建源文件。图片保存在源文件旁的 `assets/`，用户文档不要混进工具源码目录。
 - 使用 canonical `profile: book`、`article` 或 `beamer`，选择匹配主题。普通任务无需设置大量字体、纸张和封面参数。
 - 使用 [写作指南](authoring.md) 的共享语法；专用排版需求再查 LaTeX 详细指南。
 - **作业单／通知走正式文告版式**：使用 `handout` / `notice` 起步模板，正文只用普通 Markdown 和已注册语义块。粗体即重点；禁止自行添加 HTML、私有 CSS 类式指令或分页注释。不足的渲染能力应在项目中实现，不能另写私有 Pandoc→HTML 脚本绕过语法校验。见[文告指南](handouts.md)。
@@ -23,8 +23,8 @@
 - 从仓库根目录调用 CLI，输入输出可以使用明确的路径；图片仍用相对源文件的路径：
 
   ```sh
-  hypolatex doctor --json
-  hypolatex build INPUT.md --output OUTPUT.pdf --json
+  hypodoc doctor --json
+  hypodoc build INPUT.md --output OUTPUT.pdf --json
   ```
 
   `INPUT.md` 和 `OUTPUT.pdf` 是需要替换的路径，不是仓库中已有的文件。

@@ -1,6 +1,6 @@
 # 导出与检查
 
-从仓库根目录使用 `uv run --project Renderers/LaTeX hypolatex ...`；如果通过 `uv tool install` 安装过 CLI，也可直接调用 `hypolatex`。
+从仓库根目录使用 `uv run hypodoc ...`；运行过 `python3 scripts/setup.py` 后可直接调用 `hypodoc`。
 
 - `doctor --target convert`：只检查 Pandoc 及 Lua filter 能力。
 - `doctor` 或 `doctor --target build`：检查 PDF 构建依赖；推荐字体、图标和 Poppler 是可选项。
@@ -8,7 +8,7 @@
 
 Pandoc 不锁死到某个版本。未验证版本会给出提示；探测成功不是复杂文档的完整兼容保证。
 
-`hypolatex build INPUT.md` 默认写同名 PDF，`convert` 默认写同名 TeX。新主题随包分发，不调用实验脚本。用 `build --json` 获取 `diagnostics`，其中 `tex_line` 是生成 TeX 的行号，`frame_title` 是可定位到的页面标题；不能把 TeX 行号当成原 Markdown 行号。`--strict` 在溢出/缺字时失败并保留旧 PDF，不把字体后备提示作为失败。
+`hypodoc build INPUT.md` 默认写同名 PDF，`convert` 默认写同名 TeX。新主题随包分发，不调用实验脚本。用 `build --json` 获取 `diagnostics`，其中 `tex_line` 是生成 TeX 的行号，`frame_title` 是可定位到的页面标题；不能把 TeX 行号当成原 Markdown 行号。`--strict` 在溢出/缺字时失败并保留旧 PDF，不把字体后备提示作为失败。
 
 ## 检查 PDF
 

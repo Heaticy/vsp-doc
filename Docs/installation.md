@@ -8,11 +8,11 @@
 python3 scripts/setup.py
 ```
 
-重复运行会更新由 HypoDoc 自己创建的用户级 `hypolatex` 启动器，使它指向当前仓库；同名但由用户或其他工具创建的命令不会被覆盖。安装后可用 `hypolatex --version` 和 `hypolatex themes` 确认实际运行的版本与可用主题。
+重复运行会更新由 HypoDoc 自己创建的用户级 `hypodoc` 启动器，使它指向当前仓库；同名但由用户或其他工具创建的命令不会被覆盖。安装后可用 `hypodoc --version` 和 `hypodoc themes` 确认实际运行的版本与可用主题。
 
 Windows 将 `python3` 换成 `python` 或 `py -3`。脚本在仓库根 `.venv` 中隔离安装 CLI；已有 uv 时用它加速，否则使用该虚拟环境的 pip。不会修改系统 Python、下载 Spec、安装 Node.js 或更改 shell 配置。
 
-脚本默认创建用户级命令入口：Linux/macOS 为 `~/.local/bin/hypolatex`，Windows 为 `%LOCALAPPDATA%/HypoDoc/bin/hypolatex.cmd`。如果已有同名命令，脚本只更新带 HypoDoc 管理标记的旧入口；其他命令会被保留，并打印本次 CLI 的完整路径。
+脚本默认创建用户级命令入口：Linux/macOS 为 `~/.local/bin/hypodoc`，Windows 为 `%LOCALAPPDATA%/HypoDoc/bin/hypodoc.cmd`。如果已有同名命令，脚本只更新带 HypoDoc 管理标记的旧入口；其他命令会被保留，并打印本次 CLI 的完整路径。
 
 常用选项：
 
@@ -58,14 +58,14 @@ sudo apt-get install -y python3-venv pandoc texlive-xetex texlive-latex-extra te
 
 最直接的已验证方向是 WSL + Ubuntu。原生 Windows 可使用 Python 3.11+、Git、[Pandoc 安装器](https://pandoc.org/installing.html) 与 [TeX Live](https://tug.org/texlive/)；或使用 [MiKTeX](https://miktex.org/howto/install-miktex)，但 latexmk 还需 Perl，并应先处理首次宏包安装的交互提示。
 
-安装后重开终端，运行 `python scripts/setup.py`。命令未进入 PATH 时直接使用 `.venv\Scripts\hypolatex.exe`，或把脚本打印的用户命令目录加入自己的 PATH。脚本不会更改注册表。原生 Windows/macOS 的安装路径需要在目标机器实测，不能用 Desktop 安装包构建成功代替 PDF 工具链验证。
+安装后重开终端，运行 `python scripts/setup.py`。命令未进入 PATH 时直接使用 `.venv\Scripts\hypodoc.exe`，或把脚本打印的用户命令目录加入自己的 PATH。脚本不会更改注册表。原生 Windows/macOS 的安装路径需要在目标机器实测，不能用 Desktop 安装包构建成功代替 PDF 工具链验证。
 
 ## 从 Release 安装 CLI
 
 已有 uv 时，可以安装下载好的 wheel：
 
 ```sh
-uv tool install /path/to/hypolatex-VERSION-py3-none-any.whl
+uv tool install /path/to/hypodoc-VERSION-py3-none-any.whl
 ```
 
 将路径和版本替换成实际下载文件。也可在自行创建的 Python 虚拟环境中通过 pip 安装 wheel。不要默认从 PyPI 安装同名包。主题、模板、图片和必要说明随 wheel 提供，不要求工作目录内存在 HypoDoc 仓库。
@@ -79,16 +79,16 @@ uv tool install /path/to/hypolatex-VERSION-py3-none-any.whl
 ## 检查与排错
 
 ```sh
-hypolatex doctor
-hypolatex doctor --target convert --json
-hypolatex doctor --target evidence
+hypodoc doctor
+hypodoc doctor --target convert --json
+hypodoc doctor --target evidence
 ```
 
 doctor 不要求 Pandoc 精确等于某个版本；通过真实 Lua filter 探测判断是否可用。已验证过 3.1.3 与 3.10，其他版本需检查实际结果。Spec 的固定参考版本不属于用户安装要求。
 
 | 问题 | 处理 |
 | --- | --- |
-| `hypolatex` 找不到 | 使用 setup 打印的完整 CLI 路径；POSIX 为 `.venv/bin/hypolatex`，Windows 为 `.venv\Scripts\hypolatex.exe` |
+| `hypodoc` 找不到 | 使用 setup 打印的完整 CLI 路径；POSIX 为 `.venv/bin/hypodoc`，Windows 为 `.venv\Scripts\hypodoc.exe` |
 | Pandoc / XeLaTeX / latexmk 找不到 | 补齐系统工具并重开终端；不要重装整套开发依赖 |
 | 某个 `.sty` 不存在 | 用 TeX 发行版安装错误中指出的宏包 |
 | 缺推荐字体 | 先查看后备字体提示和 PDF，不必因未装某款字体停止 |
@@ -100,6 +100,6 @@ doctor 不要求 Pandoc 精确等于某个版本；通过真实 Lua filter 探�
 
 源码方式：保存自己的修改，运行 `git pull --ff-only`，再运行 setup。冲突时不要强制覆盖。用户文档放在自己的目录，不放进工具源码。
 
-卸载时先保留自己的 Markdown、素材和 PDF，再删除本仓库 `.venv` 及由 setup 创建的命令入口；确认入口包含 `Managed by HypoDoc setup`，不要删除其他安装方式提供的命令。`uv tool` 方式用 `uv tool uninstall hypolatex`。
+卸载时先保留自己的 Markdown、素材和 PDF，再删除本仓库 `.venv` 及由 setup 创建的命令入口；确认入口包含 `Managed by HypoDoc setup`，不要删除其他安装方式提供的命令。`uv tool` 方式用 `uv tool uninstall hypodoc`。
 
 Pandoc、TeX、Python 和字体可能被其他程序使用，不随 HypoDoc 自动卸载。

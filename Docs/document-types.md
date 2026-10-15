@@ -5,7 +5,7 @@ HypoDoc 的产品入口按文稿、演示、文告和事务文书组织。具体
 | 产品大类 | 组织方式 | 当前源文件配置 | 起步模板 |
 | --- | --- | --- | --- |
 | 文稿 | 章节和段落连续展开 | `profile: book` 或 `article` | `document`、`article`、`notes`、`report` 等 |
-| 演示 | 按画面组织讲解 | `profile: beamer` | `slides`、`slides-short`（无封面的一两页）、`slides-dense`（密集图文混排）、`slides-topics`（H4/H5 分层主题） |
+| 演示 | 按画面组织讲解 | `profile: beamer` | `slides`、`slides-short`（无封面的一两页） |
 | 文告 | 向特定读者交代事项、背景和要求 | `profile: article`、`layout: handout` | 通用 `handout`；具体 `assignment`、`notice` |
 | 事务文书 / Sheet | 围绕一件事务组织信息，供查阅、检查、确认、执行或留存 | `profile: article`、`layout: sheet` | 通用 `sheet` |
 
@@ -23,9 +23,9 @@ Book 和 Article 是文稿的结构选择。文告、Sheet 是产品大类，当
 文告以交代清楚一件事为重心。文字、要求、注释、图片和例子可自由组合，不要求固定栏目或单页。
 
 ```sh
-hypolatex init handout.md --template handout
-hypolatex init assignment.md --template assignment
-hypolatex init notice.md --template notice
+hypodoc init handout.md --template handout
+hypodoc init assignment.md --template assignment
+hypodoc init notice.md --template notice
 ```
 
 `handout` 是白底通用起步模板；`assignment` 保留课程作业要求和古风样式；`notice` 提供通知用的起步内容。三者均使用 `layout: handout`。详见[文告指南](handouts.md)。
@@ -35,8 +35,8 @@ hypolatex init notice.md --template notice
 Sheet 是混合内容的事务文书，不是表格专用文档。段落、列表、表格、图片、补充说明和确认文字都可以出现；作者根据实际事项组织内容，不必填满预设栏目。
 
 ```sh
-hypolatex init sheet.md --template sheet
-hypolatex build sheet.md --strict
+hypodoc init sheet.md --template sheet
+hypodoc build sheet.md --strict
 ```
 
 ```yaml

@@ -9,7 +9,7 @@ The existing AI hierarchy below remains authoritative. Do not rewrite it to a Ma
 - H1 (`#`) is a section and may create a section divider.
 - H2 (`##`) is a subsection and may create a subsection divider.
 - H3 (`###`) is a frame title.
-- For one or two standalone pages, use `hypolatex init short.md --template slides-short`. Set `title_page: false`, `section_dividers: false`, and `subsection_dividers: false`, and start directly with H3; H1/H2 are optional. Keep `title` for metadata/footers. The title-page switch applies to both PDF and HTML; omitted means the existing cover behavior. Delete the second H3 and its content for one page.
+- For one or two standalone pages, use `hypodoc init short.md --template slides-short`. Set `title_page: false`, `section_dividers: false`, and `subsection_dividers: false`, and start directly with H3; H1/H2 are optional. Keep `title` for metadata/footers. The title-page switch applies to both PDF and HTML; omitted means the existing cover behavior. Delete the second H3 and its content for one page.
 - A thematic break (`---`) starts a new frame and may inherit the preceding H3 title.
 - `strict_structure: true` rejects H2 without H1 and content without a frame title.
 
@@ -56,11 +56,3 @@ Local asset paths must stay workspace-relative. Images preserve aspect ratio eve
 ## Preview And Export
 
 Use Desktop/VS Code waterfall view to check order and presentation view for keyboard/fullscreen behavior. Validate that title, H1/H2 dividers, H3 frames, continuation frames, callouts, tables, math, code, and footer roles appear in the same order in PDF. Browser wrapping and TeX typography may differ; semantic membership may not.
-
-## Measured Dense Layout
-
-For text/images/tables that must share a page, start with `hypolatex init mixed.md --template slides-dense`. An H3 frame contains one `.dense` with 1–24 nonempty `.panel` children; put its summary inside a panel too. `layout="auto|rows|columns|mosaic"`, `fontsize="7"` (pt), `gap="1.5"` (mm), and a fixed integer `seed` control the page. A panel supports `title`, `flow="auto|stack|beside"`, and optional `weight`. Beside requires one leading picture/table followed by descriptive text. Keep captions and descriptions with the relevant picture in the same panel.
-
-Both HTML and native PDF measure the actual text/table height at candidate widths; picture internals remain opaque, and pictures keep their aspect ratio. Do not shrink text, drop objects or silently split pages to hide a no-fit error. PDF supports school/simple/nature and needs XeLaTeX even for `convert`. Use plain text, lists, math, standalone pictures and simple editable tables; raw HTML/TeX, footnotes, code blocks, advanced/merged tables and numbered figure cross-references inside panels are unsupported. The HTML export runs only the CSP-hashed built-in measurement runtime. See [the authoring guide](../../../Docs/authoring.md#高密度图文混排) for the full contract.
-
-For multi-topic slides, prefer H4 topics inside `.dense` and H5 panels inside each topic. Omit `columns` by default: outer candidates use measured width/height profiles, including full-width bands, 3+1 arrangements, unequal cuts and multiple rows. H4 ownership is hard; equal outer areas are not. `topic-order="source"` locks source order; default auto may move a wide peer to a final spanning band while preserving the lead and the other peers. Explicit `.topic #mechanism after="compute,memory"` supplies hard dependency edges. `columns="2"` with optional `column-weights="3,2"` is an explicit fixed-grid override only. Formula widths/heights constrain outer choices as well as inner layouts. Keep comparative groups together under H5; no text or image may cross its owning topic. Use explicit `aligned` breaks if a formula is wider than the whole page.
