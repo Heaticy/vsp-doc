@@ -45,7 +45,7 @@
 
 ## 幻灯片字体
 
-`font_preset: preferred`（默认）：英文优先 Times New Roman，代码优先 Consolas / Cascadia Mono，缺少时用 TeX Gyre Termes / Latin Modern Mono；中文优先 Noto Serif CJK SC，缺少时用 Fandol。数学用 TeX Gyre Termes Math。`font_preset: portable` 只用开放字体，适合需要在不同机器上得到相同结果的场合。实际使用的后备字体会出现在构建诊断 `FONT_FALLBACK` 中。
+幻灯片字体由主题选择正文、展示和数学角色，详见下方[主题作者接口](#颜色与字体)。`font_preset: preferred`（默认）按角色寻找本机字体，再用 TeX Live 字体后备；代码字体依次尝试 Consolas、Cascadia Mono、Menlo、Inconsolata，中文有 Fandol 后备。`font_preset: portable` 的拉丁字体只用开放字体，便于跨机器使用。实际使用的后备字体会出现在构建诊断 `FONT_FALLBACK` 中。
 
 ## 版面字段
 
@@ -57,3 +57,91 @@
 - `resource-root`：文档目录下的素材目录，图片先在这里查找。
 
 字体变化会影响换行与分页，换字体后应重新看一遍 PDF。
+
+## 外部幻灯片主题
+
+课程仓库可以维护一个主题目录，让多份讲义共用。目录必须包含 `theme.tex`，其余文件可按需放图片、PDF 和子 `.tex`。`theme` 的路径规则见[语法参考](../Skills/hypodoc/references/syntax.md#frontmatter)；路径相对于源 Markdown 所在目录，CLI `build --theme` / `convert --theme` 也按这个目录解析，并覆盖 frontmatter。中文和空格目录均可用。
+
+例如，讲义选择 `theme: ../../主题/si100b-circuit`，主题目录里放 `theme.tex`、`assets/logo.pdf` 和 `parts/header.tex`。构建会只读主题源目录，在临时目录中使用快照；`convert` 则在输出 TeX 旁导出 `hypodoc-resources-<内容摘要>/`，共享层放在目录根部，整个外部主题的文件放在 `theme/` 下。移动 TeX 时连同资源目录一起移动，在 TeX 所在目录编译即可，原主题目录无需保留。
+
+主题内所有素材与子文件使用 `\HypoThemeDir` 前缀。它指向主题副本的根目录，没有末尾斜线，子 `.tex` 中也继续用同一个根目录：
+
+```tex
+\includegraphics[width=12mm]{\HypoThemeDir/assets/logo.pdf}
+\input{\HypoThemeDir/parts/header.tex}
+```
+
+HypoDoc 不改变 TeX 的当前目录，也不替主题设置全局 `\graphicspath`，Markdown 自己的图片路径仍按原规则处理。主题目录与其内容不允许软链接，也不接受 FIFO 等特殊文件；导出目录已有内容被改动或换成软链接时会报错，保留现有文件。修订源主题会生成新的摘要目录。
+
+最小示例见 [slides.md](../Examples/external-theme/slides.md) 和 [theme.tex](../Examples/external-theme/主题/minimal/theme.tex)。在仓库根目录运行：
+
+```sh
+uv run hypodoc build Examples/external-theme/slides.md --strict -o build/external-theme.pdf
+uv run hypodoc convert Examples/external-theme/slides.md -o build/external-theme.tex
+# 可在 build/ 中运行 latexmk -xelatex external-theme.tex
+```
+
+## Beamer 主题作者接口
+
+内置主题和外部主题使用同一套接口。主题文件是导言区片段，不写 `\documentclass` 或 `\begin{document}`。**必须提供的是普通文件 `theme.tex`；没有必须重新定义的宏或颜色**，共享层已有可编译的默认值。主题通常会指定三种基础颜色、字体角色和 Beamer 模板。
+
+### 加载顺序与共享层
+
+1. 模板加载 `ctexbeamer`（10pt、顶部对齐、比例取自 `aspectratio`）、TikZ、graphicx、tabularray、booktabs、longtable、array、calc、listings、amssymb、unicode-math、xparse 和 tcolorbox；TikZ 的 calc、positioning、fadings 库与 tabularray 的 booktabs 库可直接用。
+2. 加载 `fonts.tex`，设置默认字号、列表、代码和页边距，再加载 `semantics.tex`，提供语义块、颜色默认值和页面钩子。
+3. 加载主题；外部主题是 `\HypoThemeDir/theme.tex`，内置主题是包内 `<ID>.tex`。两种主题都已能调用共享接口，无需自行复制或再次加载共享文件。
+4. 模板按 `number_figures` 确定图注是否编号，再调用 `\HypoApplyFonts` 与 `\HypoFinishColors`，最后设置标题、作者等元数据并注册章节钩子。页钩子应在执行时读取 `\inserttitle` 等命令，不要在主题加载时把其值展开存下来。
+
+模板提供 `\HypoResourceDir`（共享资源根）、`\HypoThemeDir`（当前主题根）、`\HypoFontPreset`、`\HypoAnswerMode` 和 `\SchoolCoverLayout`。后者仅供 school 的封面选项使用。`\passthrough{内容}` 与 `\tightlist` 由模板提供，行内代码无需主题补宏。
+
+### 颜色与字体
+
+| 名称 | 默认值 / 用法 |
+| --- | --- |
+| `ThemeAccent` | 主强调色，默认 `3A5A80` |
+| `ThemeInk` | 正文墨色，默认 `25303D` |
+| `ThemePaper` | 页面底色，默认 `FFFFFF` |
+| `ThemeMuted` | 次要文字色，默认 `ThemeInk!65!ThemePaper` |
+| `HypoColor<family>` | 语义块族颜色，未指定时用 `ThemeAccent` |
+| `HypoColor<kind>` | 某一种语义块的颜色；存在时优先于族颜色 |
+| `HypoTableHead` / `HypoTableHeadFg` | 表头底色 / 文字色，默认 `ThemeAccent!12!ThemePaper` / `ThemeInk` |
+| `HypoTableRowHead` / `HypoTableStripe` | 行标题 / 条纹底色，默认 `ThemeAccent!7!ThemePaper` / `ThemeAccent!4!ThemePaper` |
+
+用 `\definecolor` 或 `\colorlet` 覆盖颜色；模板在主题之后补齐未定义的可选颜色。Beamer 的普通文字、画布、结构、标题等颜色由主题用 `\setbeamercolor` 设置；改变 `ThemePaper` 后也应设置 `normal text` 和 `background canvas`。
+
+字体入口为 `\HypoFonts{拉丁正文}{中文正文}{拉丁展示}{中文展示}{数学}`。拉丁角色可选 `Termes`、`Pagella`、`Garamond`、`Sans`；中文角色可选 `Song`、`Hei`；数学角色同拉丁。默认是 `Termes/Song/Termes/Song/Termes`，模板在主题加载后统一应用。展示角色设置无衬线字体，具体字族可通过 Beamer 的 `family=\rmfamily` / `\sffamily` 选择。等宽字体由共享层选择。`font_preset: portable` 让拉丁字体使用开放字体；中文也有 Fandol 后备。
+
+需要自定义角色时，定义 `\HypoLatin<角色>` 或 `\HypoChinese<角色>`（一个参数，接收 `\setmainfont` / `\setsansfont` 或 CJK 对应命令），数学角色定义无参数的 `\HypoMath<角色>`，再传给 `\HypoFonts`。需要完全自定字体应用时，可重定义 `\HypoApplyFonts`。
+
+### 封面、章节页与页眉页脚
+
+以下宏已由共享层定义，主题用 `\renewcommand` 覆盖。页面钩子负责生成完整的 `frame`；需要从页码排除时自行加 `[plain,noframenumbering]`。
+
+| 宏 | 参数与触发条件 |
+| --- | --- |
+| `\HypoTitlePage` | 无参数；`title_page: true` 时在正文前执行，默认开启 |
+| `\HypoSectionPage` | 无参数；`section_dividers: true` 时在 H1 章节开始执行，默认开启 |
+| `\HypoSubsectionPage` | 无参数；`subsection_dividers: true` 时在 H2 小节开始执行，默认关闭 |
+| `\HypoClosingPage{文字}` | 一个参数；设置 `closing` 时在正文后执行 |
+
+钩子内可用 `\inserttitle`、`\insertsubtitle`、`\insertauthor`、`\insertinstitute`、`\insertdate`、`\insertsectionhead`、`\insertsubsectionhead` 和对应编号。`\HypoIfSubtitle{有副标题时}{无副标题时}`、`\HypoIfNonEmpty{内容}{非空时}{空时}` 和 `\HypoTwoDigits{整数}` 是共享辅助命令。
+
+页眉、页脚和帧标题使用原生 Beamer 接口：`\setbeamertemplate{headline}`、`{footline}`、`{frametitle}`、`{title page}`，配合 `\setbeamerfont`、`\setbeamercolor`、`\setbeamersize`。可读取 `\insertshorttitle`、`\insertshortauthor`、`\insertframenumber`、`\inserttotalframenumber` 等 Beamer 插入项。模板会在主题之后注册 `\AtBeginSection` / `\AtBeginSubsection`，主题通过上述 Hypo 页面钩子定制分隔页。
+
+### 语义块与表格
+
+共享层定义所有 Hypo 语义环境。主题通过 tcolorbox 样式覆盖外观，按以下顺序应用：`hypo/before`（共享的块前间距）、`hypo/block`（基础样式）、`hypo/run-in`（仅 hint、answer、solution 的行内标题）、`hypo/family <family>`、`hypo/kind <kind>`。`hypo/block skip` 和 `hypo/block top skip` 分别设置普通间距和页首强制留白。
+
+| family | kind |
+| --- | --- |
+| `note` | `note`、`info`、`checklist`、`rubric` |
+| `objective` | `objective`、`deliverable` |
+| `tip` | `tip`、`hint` |
+| `warning` | `warning`、`requirement` |
+| `task` | `task`、`question` |
+| `summary` | `summary` |
+| `answer` | `answer`、`solution` |
+
+块内可用颜色 `HypoBlockColor`，以及 `\HypoBlockKind`、`\HypoBlockFamily`、`\HypoBlockLabel`、`\HypoBlockTitle`（作者标题或默认标签）和 `\HypoBlockGivenTitle`（作者标题，可为空）。需要完全重画时，用 `\RenewDocumentEnvironment{ThemeBlock}{m m +b}{...}{}` 接收 kind、标题、正文，并调用 `\HypoBlockSetup{kind}{标题}` 初始化这些值。保留上层 `HypoAnswer` / `HypoSolution` 的答案显隐处理；`\ifHypoShowAnswers` 也可读取当前状态。
+
+表格的配色使用上述 `HypoTable*` 颜色，字体默认 `\small`；其他表格外观可用原生 tabularray 接口定制。

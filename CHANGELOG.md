@@ -2,6 +2,8 @@
 
 ## 1.0.0（未发布）
 
+- Beamer 的 `theme` 和 build / convert 的 `--theme` 支持外部主题目录（相对于源 Markdown，支持中文路径）；只读复制 `theme.tex` 与素材，提供 `\HypoThemeDir` 供主题引用子文件，TeX 导出包含可移动资源快照。补齐主题作者接口与最小示例，并修复 Pandoc 行内代码缺少 `\passthrough` 定义的问题。
+
 - 项目、Python 包和命令统一为 `hypodoc`，版本 1.0.0；不再提供 `hypolatex` 命令或别名。`python3 scripts/setup.py` 会安装 `hypodoc` 命令，并删除由它创建的旧 `hypolatex` 启动器。
 - 渲染器从 `Renderers/LaTeX/` 移到仓库根目录（`pyproject.toml`、`src/hypodoc/`、`tex/`、`themes/`、`tests/`）；LaTeX 宏包随之改名为 `hypodoc*.sty`。
 - 移除 HypoDoc-Spec 子模块及其参考实现、IR、能力协商与一致性测试；渲染器自带的指令清单与报错即为当前语法边界。

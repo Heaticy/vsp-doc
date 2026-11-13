@@ -1,6 +1,6 @@
 # 模板与主题
 
-模板决定结构（profile、layout、起步内容），主题决定外观。先按场景选模板，再在可用主题里选一个；`hypodoc init x.md --template T --theme H` 一步写好。`hypodoc themes` 列出当前安装的全部主题。
+模板决定结构（profile、layout、起步内容），主题决定外观。先按场景选模板，再在可用主题里选一个；`hypodoc init x.md --template T --theme H` 一步写好。`hypodoc themes` 列出当前安装的全部内置主题。
 
 ## 选择表
 
@@ -53,6 +53,21 @@
   ![dark](../../../assets/themes/slides-dark.jpg)
 
 拿不准就用 `simple`；给上科大场合用 `school`。
+
+## 外部幻灯片主题
+
+`profile: beamer` 的 `theme` 也可写目录路径，例如：
+
+```yaml
+profile: beamer
+theme: ../../主题/si100b-circuit
+```
+
+以 `./`、`../`、`/` 开头或含 `/`、`\` 的值视为外部主题路径。相对路径按源 Markdown 所在目录解析，支持中文和空格；目录必须有普通文件 `theme.tex`。`hypodoc build lecture.md --theme ../../主题/si100b-circuit` 和 `convert --theme` 使用同一规则，并覆盖 frontmatter。`hypodoc themes` 只列内置主题；外部主题无需登记。
+
+主题可带图片、PDF 和子 `.tex`。主题中用 `\includegraphics{\HypoThemeDir/assets/logo.pdf}`、`\input{\HypoThemeDir/parts/header.tex}` 引用自身素材。HypoDoc 只读复制源目录，不接受软链接或特殊文件。`convert` 将主题和共享层导出到 TeX 旁的 `hypodoc-resources-<内容摘要>/`；移动 TeX 时一同移动资源目录，并在 TeX 所在目录编译。
+
+外部主题与内置主题共享字体、语义块、颜色和页面钩子；无需重写全部接口。完整的[主题作者接口](../../../Docs/themes-and-fonts.md#beamer-主题作者接口)说明了加载顺序、字体角色、颜色、封面与章节页、Beamer 页眉页脚和语义块样式。可从[最小示例](../../../Examples/external-theme/slides.md)及其 [theme.tex](../../../Examples/external-theme/主题/minimal/theme.tex) 起步。
 
 ## 封面
 

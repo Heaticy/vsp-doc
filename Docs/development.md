@@ -37,8 +37,9 @@ uv run --group dev python -m pytest -q tests/unit   # 几秒，不需要 TeX
 ## 新增一个主题
 
 - **文档主题**：新建 `tex/latex/hypodoc/hypodoc-theme-<名>.sty`，在 `hypodoc.sty` 的 `\HypoUseTheme` 分支中加载；在 `src/hypodoc/themes.py` 的 `THEME_REGISTRY` 登记支持的 profile。
-- **幻灯片主题**：新建 `src/hypodoc/resources/slides/<名>.tex` 及素材，在 `themes.py` 和 `slide_resources.py` 的素材清单中登记。
-- 两者都在 `Skills/hypodoc/references/themes.md` 加一行描述，并加一个构建测试。
+- **内置幻灯片主题**：新建 `src/hypodoc/resources/slides/<名>.tex` 及素材，在 `themes.py` 和 `slide_resources.py` 的素材清单中登记。
+- **外部幻灯片主题**：在项目目录提供 `theme.tex`，由 Markdown 的 `theme` 路径或 build / convert 的 `--theme` 选择，无需修改登记表。与内置主题使用同一套[主题作者接口](themes-and-fonts.md#beamer-主题作者接口)，最小示例在 [Examples/external-theme](../Examples/external-theme/slides.md)。`themes.resolve_theme` 对内置主题返回 ID 字符串，对外部主题返回源文件相对解析、校验后的 `Path`；`slide_resources.export` 导出内容快照，共享层在根目录、外部主题文件在 `theme/` 下。模板通过 `\HypoThemeDir` 提供素材路径，不改变当前目录或 Markdown 的图片搜索规则。
+- 主题使用说明在 `Skills/hypodoc/references/themes.md` 维护；新增主题或接口行为时补构建测试。外部主题的路径、安全复制测试在 `tests/unit/test_external_theme_selection.py`，真实构建与可移动 TeX 导出测试在 `tests/integration/test_external_themes.py`。
 
 ## 约定
 

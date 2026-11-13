@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | `title` `subtitle` `author` `date` | 文本 | 标题区；`author` 可写列表 |
 | `profile` `layout` | 由模板写好，保留即可 | `book` 长文 / `article` 短文 / `beamer` 幻灯片；layout 为 `cheatsheet` `handout` `sheet` |
-| `theme` | 见 [themes.md](themes.md) | 必须与模板匹配 |
+| `theme` | 内置 ID；beamer 也可用外部主题目录路径，见 [themes.md](themes.md#外部幻灯片主题) | 必须与模板匹配；以 `./`、`../`、`/` 开头或含 `/`、`\` 的值按路径处理，相对源 `.md` 所在目录解析；目录必须有 `theme.tex` |
 | `answer_mode` | `student`（默认）/ `review` / `teacher` | `student` 删除 answer、solution；另两种都显示 |
 | `number_headings` | `true` / `false` | 标题自动编号开关 |
 | `abstract` `course` `organization` | 文本 | 文档摘要、课程标签、机构 |
