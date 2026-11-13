@@ -52,21 +52,48 @@ def validate_theme_id(theme_id: str, document_type: str | None = None) -> str:
     )
 
 
+def is_external_theme(value: str) -> bool:
+    """Distinguish a directory path from a registered theme ID."""
+    return "/" in value or "\\" in value
+
+
+def _resolve_selection(value: str, source: Path, document_type: str | None) -> str | Path:
+    if not is_external_theme(value):
+        return validate_theme_id(value, document_type)
+    if document_type != "beamer":
+        raise ThemeError("External theme directories require profile: beamer.")
+    directory = Path(value.strip().replace("\\", "/"))
+    if not directory.is_absolute():
+        directory = source.parent / directory
+    if any(part.is_symlink() for part in (directory, *directory.parents)):
+        raise ThemeError(f"Refusing external theme directory symlink: {directory}")
+    directory = directory.resolve()
+    if not directory.exists():
+        raise ThemeError(f"External theme directory does not exist: {directory}")
+    if not directory.is_dir():
+        raise ThemeError(f"External theme path is not a directory: {directory}")
+    entry = directory / "theme.tex"
+    if entry.is_symlink():
+        raise ThemeError(f"Refusing external theme file symlink: {entry}")
+    if not entry.is_file():
+        raise ThemeError(f"External theme directory must contain theme.tex: {directory}")
+    return directory
+
+
 def resolve_theme(
     input_path: Path | str,
     override: str | None = None,
     document_type: str | None = None,
-) -> str:
-    """Resolve the effective theme from CLI override or YAML frontmatter."""
-
-    if override is not None:
-        return validate_theme_id(override, document_type)
+) -> str | Path:
+    """Resolve a built-in ID or a source-relative external Beamer directory."""
 
     source = Path(input_path).expanduser().resolve()
+    if override is not None:
+        return _resolve_selection(override, source, document_type)
     try:
         theme_id = optional_scalar(load_frontmatter(source), "theme")
     except ConfigurationError as exc:
         raise ThemeError(str(exc)) from exc
     if theme_id is None:
         return DEFAULT_SLIDES_THEME if document_type == "beamer" else DEFAULT_THEME
-    return validate_theme_id(theme_id, document_type)
+    return _resolve_selection(theme_id, source, document_type)

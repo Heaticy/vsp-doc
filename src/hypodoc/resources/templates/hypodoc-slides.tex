@@ -7,6 +7,7 @@
 \newcommand{\HypoFontPreset}{$font_preset$}
 \newcommand{\HypoAnswerMode}{$answer_mode$}
 \newcommand{\HypoResourceDir}{$resources_dir$}
+\newcommand{\HypoThemeDir}{\HypoResourceDir/$theme_dir$}
 \makeatletter\edef\input@path{{\HypoResourceDir/}}\makeatother
 \usepackage{hypodoc-pandoc}
 \setkeys{Gin}{keepaspectratio}
@@ -41,7 +42,8 @@
 }
 \input{\HypoResourceDir/semantics.tex}
 
-\input{\HypoResourceDir/$theme$.tex}
+\providecommand{\passthrough}[1]{#1}
+\input{\HypoResourceDir/$theme_file$}
 % Applied after the theme: a vendored style (school's FZU_Beamer) may force a
 % numbered caption, but the number_figures option owns the final choice.
 $if(hypo_number_figures)$\setbeamertemplate{caption}[numbered]$else$\setbeamertemplate{caption}[default]$endif$

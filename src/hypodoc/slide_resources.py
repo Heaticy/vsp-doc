@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 import hashlib
 from pathlib import Path
-import shutil
 import tempfile
 
 from hypodoc.configuration import ConfigurationError, load_frontmatter, optional_scalar
@@ -19,6 +18,7 @@ THEME_ASSETS = {
     "ink": ["assets/ink-hills.jpg", "assets/ink-branch.jpg"],
     "dark": [],
 }
+SHARED_FILES = ("fonts.tex", "semantics.tex", "hypodoc-pandoc.sty", "NOTICE.md")
 
 
 @dataclass(frozen=True)
@@ -38,40 +38,74 @@ def settings(source: Path) -> SlideSettings:
     return SlideSettings(cover, fonts)
 
 
-def export(parent: Path, theme: str) -> Path:
-    """Never replace a user's existing resource folder or follow its symlinks."""
-    if theme not in THEME_ASSETS:
-        raise ValueError(f"No packaged resources for {theme}")
-    names = [f"{theme}.tex", "fonts.tex", "semantics.tex", "hypodoc-pandoc.sty", "NOTICE.md", *THEME_ASSETS[theme]]
-    if theme == "nature":
-        names.append("CC-BY-4.0.txt")
-    files = sorted(ROOT / name for name in names)
+def _external_files(directory: Path) -> dict[Path, bytes]:
+    if any(part.is_symlink() for part in (directory, *directory.parents)):
+        raise ValueError(f"Refusing external theme directory symlink: {directory}")
+    if not directory.exists():
+        raise ValueError(f"External theme directory does not exist: {directory}")
+    if not directory.is_dir():
+        raise ValueError(f"External theme path is not a directory: {directory}")
+    if not (directory / "theme.tex").is_file():
+        raise ValueError(f"External theme directory must contain theme.tex: {directory}")
+    files = {}
+
+    def collect(folder: Path) -> None:
+        for path in sorted(folder.iterdir()):
+            if path.is_symlink():
+                raise ValueError(f"Refusing external theme resource symlink: {path}")
+            if path.is_dir():
+                collect(path)
+            elif path.is_file():
+                files[Path("theme") / path.relative_to(directory)] = path.read_bytes()
+            else:
+                raise ValueError(f"External theme resource is not a regular file: {path}")
+
+    collect(directory)
+    return files
+
+
+def export(parent: Path, theme: str | Path) -> Path:
+    """Copy a read-only snapshot; never replace user changes or follow symlinks."""
+    names = list(SHARED_FILES)
+    if isinstance(theme, Path):
+        payload = _external_files(theme)
+    else:
+        if theme not in THEME_ASSETS:
+            raise ValueError(f"No packaged resources for {theme}")
+        names.extend([f"{theme}.tex", *THEME_ASSETS[theme]])
+        if theme == "nature":
+            names.append("CC-BY-4.0.txt")
+        payload = {}
+    payload.update({Path(name): (ROOT / name).read_bytes() for name in names})
     digest = hashlib.sha256()
-    for path in files:
-        digest.update(path.relative_to(ROOT).as_posix().encode() + b"\0")
-        digest.update(path.read_bytes())
+    for relative, data in sorted(payload.items()):
+        digest.update(relative.as_posix().encode() + b"\0")
+        digest.update(data)
     target = parent / ("hypodoc-resources-" + digest.hexdigest()[:16])
     if target.is_symlink():
         raise ValueError(f"Refusing resource directory symlink: {target}")
     if target.exists():
-        expected = {p.relative_to(ROOT) for p in files}
-        actual = {p.relative_to(target) for p in target.rglob("*") if p.is_file() or p.is_symlink()}
-        if actual != expected:
+        if not target.is_dir():
+            raise ValueError(f"Resource path is not a directory: {target}")
+        entries = list(target.rglob("*"))
+        for existing in entries:
+            if existing.is_symlink():
+                raise ValueError(f"Refusing modified resource path symlink: {existing}")
+        actual = {p.relative_to(target) for p in entries if p.is_file()}
+        if actual != set(payload):
             raise ValueError(f"Resource directory was modified: {target}")
-        for path in files:
-            existing = target / path.relative_to(ROOT)
-            if any(part.is_symlink() for part in (existing, *existing.parents) if part != parent):
-                raise ValueError(f"Refusing modified resource path: {existing}")
-            if not existing.is_file() or existing.read_bytes() != path.read_bytes():
+        for relative, data in payload.items():
+            existing = target / relative
+            if not existing.is_file() or existing.read_bytes() != data:
                 raise ValueError(f"Resource directory was modified; move it aside before retrying: {target}")
         return target
     with tempfile.TemporaryDirectory(prefix=".hypodoc-resources-", dir=parent) as staging:
         ready = Path(staging) / "payload"
         ready.mkdir()
-        for path in files:
-            destination = ready / path.relative_to(ROOT)
+        for relative, data in payload.items():
+            destination = ready / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(path, destination)
+            destination.write_bytes(data)
         try:
             ready.rename(target)
         except OSError:

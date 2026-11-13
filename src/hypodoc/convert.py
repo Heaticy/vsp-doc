@@ -141,10 +141,13 @@ def convert_markdown(
                     asset_dir = slide_resources.export(target_parent, effective_theme)
                 except (OSError, ValueError) as exc:
                     raise ConversionError(str(exc)) from exc
+                theme_dir = "theme" if isinstance(effective_theme, Path) else "."
+                theme_file = "theme/theme.tex" if isinstance(effective_theme, Path) else f"{effective_theme}.tex"
                 command.extend([
                     "--slide-level=3", "--listings",
                     f"--metadata=aspectratio:{options.aspectratio}",
-                    f"--metadata=theme:{effective_theme}",
+                    f"--metadata=theme_file:{theme_file}",
+                    f"--metadata=theme_dir:{theme_dir}",
                     f"--metadata=resources_dir:{asset_dir.name}",
                     f"--metadata=school_cover:{settings.school_cover}",
                     f"--metadata=font_preset:{settings.font_preset}",

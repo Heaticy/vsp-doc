@@ -1,0 +1,15 @@
+% Minimal external theme. Shared fonts and semantic/page hooks are already loaded.
+\HypoFonts{Termes}{Song}{Sans}{Hei}{Termes}
+\definecolor{ThemeAccent}{HTML}{245B69}
+\definecolor{ThemeInk}{HTML}{25303D}
+\definecolor{ThemePaper}{HTML}{FFFFFF}
+\setbeamercolor{normal text}{fg=ThemeInk,bg=ThemePaper}
+\setbeamercolor{background canvas}{bg=ThemePaper}
+\setbeamercolor{structure}{fg=ThemeAccent}
+\setbeamercolor{frametitle}{fg=ThemeAccent}
+\setbeamertemplate{footline}{%
+  \hfill\usebeamerfont{footline}\color{ThemeMuted}%
+  \insertshorttitle\quad\insertframenumber\hspace{6mm}\vspace{3mm}}
+% For local assets and child files, use:
+% \includegraphics{\HypoThemeDir/assets/logo.pdf}
+% \input{\HypoThemeDir/parts/header.tex}

@@ -89,7 +89,7 @@ def convert(
         str | None,
         typer.Option(
             "--theme",
-            help="Theme preset ID. Overrides the Markdown frontmatter theme.",
+            help="Theme ID or external Beamer directory (relative to the Markdown file). Overrides frontmatter.",
         ),
     ] = None,
     answer_mode: Annotated[
@@ -149,7 +149,7 @@ def build(
         str | None,
         typer.Option(
             "--theme",
-            help="Theme preset ID. Overrides the Markdown frontmatter theme.",
+            help="Theme ID or external Beamer directory (relative to the Markdown file). Overrides frontmatter.",
         ),
     ] = None,
     answer_mode: Annotated[
