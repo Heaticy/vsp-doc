@@ -1,38 +1,89 @@
-% Prefer the user's familiar fonts; the portable preset uses TeX Live faces.
+% Font roles shared by every slide theme. A theme names its roles with
+% \HypoFonts{body latin}{body chinese}{display latin}{display chinese}{math};
+% the template applies them after the theme. Each role is an ordered chain:
+% first the faces a mainstream platform ships (this machine, macOS, Windows),
+% ending in fonts that ship with TeX Live so the chain can never fail.
+% HYPODOC-FONT-USE lines record which face won on this machine.
+% font_preset: portable always uses the TeX Live faces for Latin text.
 \usefonttheme{serif}
-\newcommand{\HypoPortableMono}{%
-  \IfFontExistsTF{LMMonoLt10-Bold}{%
-    \setmonofont{Latin Modern Mono}[BoldFont={LMMonoLt10-Bold}]%
-  }{\setmonofont{Latin Modern Mono}}%
-}
-\ifdefstring{\HypoFontPreset}{portable}{%
-  \setmainfont{TeX Gyre Termes}\setsansfont{TeX Gyre Termes}%
-  \HypoPortableMono%
-  \typeout{HYPODOC-FONT: latin=TeX Gyre Termes; code=Latin Modern Mono (portable)}%
-}{%
-  \IfFontExistsTF{Times New Roman}{%
-    \setmainfont{Times New Roman}\setsansfont{Times New Roman}%
-    \typeout{HYPODOC-FONT: latin=Times New Roman}%
-  }{%
-    \setmainfont{TeX Gyre Termes}\setsansfont{TeX Gyre Termes}%
-    \typeout{HYPODOC-FONT-FALLBACK: Times New Roman -> TeX Gyre Termes}%
-  }%
-  \IfFontExistsTF{Consolas}{\setmonofont{Consolas}\typeout{HYPODOC-FONT: code=Consolas}}{%
-    \IfFontExistsTF{Cascadia Mono}{\setmonofont{Cascadia Mono}\typeout{HYPODOC-FONT: code=Cascadia Mono}}{%
-      \HypoPortableMono%
-      \typeout{HYPODOC-FONT-FALLBACK: code -> Latin Modern Mono}%
-    }%
-  }%
-}
-\IfFontExistsTF{Noto Serif CJK SC}{%
-  \setCJKmainfont{Noto Serif CJK SC}[BoldFont={Noto Serif CJK SC Bold}]%
-  \setCJKsansfont{Noto Serif CJK SC}[BoldFont={Noto Serif CJK SC Bold}]%
-  \typeout{HYPODOC-FONT: chinese=Noto Serif CJK SC}%
-}{%
-  \setCJKmainfont{FandolSong-Regular.otf}[BoldFont={FandolSong-Bold.otf},ItalicFont={FandolKai-Regular.otf}]%
-  \setCJKsansfont{FandolSong-Regular.otf}[BoldFont={FandolSong-Bold.otf}]%
-  \typeout{HYPODOC-FONT-FALLBACK: chinese -> FandolSong}%
-}
-\IfFontExistsTF{Noto Sans Mono CJK SC}{\setCJKmonofont{Noto Sans Mono CJK SC}}{\setCJKmonofont{FandolFang-Regular.otf}}
-\setmathfont{TeX Gyre Termes Math}
-\renewcommand{\familydefault}{\rmdefault}
+\usefonttheme{professionalfonts}
+\newif\ifHypoPortableFonts
+\ifdefstring{\HypoFontPreset}{portable}{\HypoPortableFontstrue}{}
+\newcommand{\HypoIfFont}[3]{\ifHypoPortableFonts#3\else\IfFontExistsTF{#1}{#2}{#3}\fi}
+\newcommand{\HypoFallback}[2]{\ifHypoPortableFonts\else\typeout{HYPODOC-FONT-FALLBACK: #1 -> #2}\fi}
+\newcommand{\HypoUse}[2]{\ifHypoPortableFonts\else\typeout{HYPODOC-FONT-USE: #1 = #2}\fi}
+\newcommand{\HypoGyre}[2]{#1{texgyre#2}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]}
+
+% Latin roles; #1 is \setmainfont or \setsansfont.
+\newcommand{\HypoLatinTermes}[1]{%
+  \HypoIfFont{Times New Roman}{\HypoUse{Latin Termes}{Times New Roman}#1{Times New Roman}}{%
+    \HypoFallback{Times New Roman}{TeX Gyre Termes}%
+    \HypoUse{Latin Termes}{TeX Gyre Termes}\HypoGyre#1{termes}}}
+\newcommand{\HypoLatinPagella}[1]{\HypoUse{Latin Pagella}{TeX Gyre Pagella}\HypoGyre#1{pagella}}
+\newcommand{\HypoLatinGaramond}[1]{%
+  \HypoUse{Latin Garamond}{EB Garamond}%
+  #1{EBGaramond}[Extension=.otf,UprightFont=*-Regular,BoldFont=*-SemiBold,ItalicFont=*-Italic,BoldItalicFont=*-SemiBoldItalic]}
+% Sans: Inter everywhere it is installed, then the platform defaults.
+\newcommand{\HypoLatinSans}[1]{%
+  \HypoIfFont{Inter}{\HypoUse{Latin sans}{Inter}%
+    #1{Inter}[BoldFont={Inter SemiBold},ItalicFont={Inter Italic},BoldItalicFont={Inter SemiBold Italic},Scale=0.94]}{%
+  \HypoIfFont{Helvetica Neue}{\HypoUse{Latin sans}{Helvetica Neue}%
+    #1{Helvetica Neue}[BoldFont={Helvetica Neue Medium},Scale=0.94]}{%
+  \HypoIfFont{Segoe UI}{\HypoUse{Latin sans}{Segoe UI}%
+    #1{Segoe UI}[BoldFont={Segoe UI Semibold},Scale=0.94]}{%
+    \HypoFallback{Inter, Helvetica Neue, Segoe UI}{Fira Sans}%
+    \HypoUse{Latin sans}{Fira Sans}%
+    #1{FiraSans}[Extension=.otf,UprightFont=*-Regular,BoldFont=*-SemiBold,ItalicFont=*-Italic,BoldItalicFont=*-SemiBoldItalic,Scale=0.94]}}}}
+
+% Chinese roles; #1 is \setCJKmainfont or \setCJKsansfont.
+% Song: a book-weight serif; bold resolves to SemiBold where the family has one.
+\newcommand{\HypoChineseSong}[1]{%
+  \HypoIfFont{Source Han Serif SC}{\HypoUse{CJK Song}{Source Han Serif SC}%
+    #1{Source Han Serif SC}[BoldFont={Source Han Serif SC SemiBold}]}{%
+  \HypoIfFont{Noto Serif CJK SC}{\HypoUse{CJK Song}{Noto Serif CJK SC}%
+    #1{Noto Serif CJK SC}[BoldFont={Noto Serif CJK SC SemiBold}]}{%
+  \HypoIfFont{Songti SC}{\HypoUse{CJK Song}{Songti SC}%
+    #1{Songti SC}[BoldFont={Songti SC Bold}]}{%
+    \HypoFallback{Source Han Serif SC, Noto Serif CJK SC, Songti SC}{FandolSong}%
+    \HypoUse{CJK Song}{FandolSong}%
+    #1{FandolSong-Regular.otf}[BoldFont=FandolSong-Bold.otf]}}}}
+% Hei: a screen-weight sans; bold resolves to Medium/Semibold, not heavy.
+\newcommand{\HypoChineseHei}[1]{%
+  \HypoIfFont{MiSans}{\HypoUse{CJK Hei}{MiSans}%
+    #1{MiSans}[BoldFont={MiSans Semibold}]}{%
+  \HypoIfFont{PingFang SC}{\HypoUse{CJK Hei}{PingFang SC}%
+    #1{PingFang SC}[BoldFont={PingFang SC Semibold}]}{%
+  \HypoIfFont{Source Han Sans SC}{\HypoUse{CJK Hei}{Source Han Sans SC}%
+    #1{Source Han Sans SC}[BoldFont={Source Han Sans SC Medium}]}{%
+  \HypoIfFont{Noto Sans CJK SC}{\HypoUse{CJK Hei}{Noto Sans CJK SC}%
+    #1{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Medium}]}{%
+  \HypoIfFont{Microsoft YaHei}{\HypoUse{CJK Hei}{Microsoft YaHei}%
+    #1{Microsoft YaHei}[BoldFont={Microsoft YaHei Bold}]}{%
+    \HypoFallback{MiSans, PingFang SC, Source Han Sans SC, Noto Sans CJK SC, Microsoft YaHei}{FandolHei}%
+    \HypoUse{CJK Hei}{FandolHei}%
+    #1{FandolHei-Regular.otf}[BoldFont=FandolHei-Bold.otf]}}}}}}
+
+% Math roles.
+\newcommand{\HypoMathTermes}{\setmathfont{texgyretermes-math.otf}}
+\newcommand{\HypoMathPagella}{\setmathfont{texgyrepagella-math.otf}}
+\newcommand{\HypoMathGaramond}{\setmathfont{Garamond-Math.otf}[StylisticSet=7]}
+\newcommand{\HypoMathSans}{\setmathfont{FiraMath-Regular.otf}}
+
+\newcommand{\HypoFonts}[5]{%
+  \def\HypoBodyLatin{#1}\def\HypoBodyChinese{#2}%
+  \def\HypoDisplayLatin{#3}\def\HypoDisplayChinese{#4}\def\HypoMathRole{#5}}
+\HypoFonts{Termes}{Song}{Termes}{Song}{Termes}
+\newcommand{\HypoApplyFonts}{%
+  \csname HypoLatin\HypoBodyLatin\endcsname\setmainfont
+  \csname HypoLatin\HypoDisplayLatin\endcsname\setsansfont
+  \csname HypoChinese\HypoBodyChinese\endcsname\setCJKmainfont
+  \csname HypoChinese\HypoDisplayChinese\endcsname\setCJKsansfont
+  \HypoIfFont{Consolas}{\HypoUse{mono}{Consolas}\setmonofont{Consolas}[Scale=MatchLowercase]}{%
+  \HypoIfFont{Cascadia Mono}{\HypoUse{mono}{Cascadia Mono}\setmonofont{Cascadia Mono}[Scale=MatchLowercase]}{%
+  \HypoIfFont{Menlo}{\HypoUse{mono}{Menlo}\setmonofont{Menlo}[Scale=MatchLowercase]}{%
+    \HypoFallback{Consolas, Cascadia Mono, Menlo}{Inconsolata}%
+    \HypoUse{mono}{Inconsolata}%
+    \setmonofont{Inconsolatazi4}[Extension=.otf,UprightFont=*-Regular,BoldFont=*-Bold,Scale=MatchLowercase]}}}%
+  \IfFontExistsTF{Noto Sans Mono CJK SC}{\setCJKmonofont{Noto Sans Mono CJK SC}}{\setCJKmonofont{FandolFang-Regular.otf}}%
+  \csname HypoMath\HypoMathRole\endcsname
+  \typeout{HYPODOC-FONT: body=\HypoBodyLatin/\HypoBodyChinese; display=\HypoDisplayLatin/\HypoDisplayChinese; math=\HypoMathRole}}

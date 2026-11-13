@@ -17,14 +17,14 @@ end
 CodeBlock = nil
 local function render_div(div)
   if div.classes:includes("table") then
-    div.attributes.width = div.attributes.width or "0.8"
+    div.attributes.width = div.attributes.width or "0.92"
     div.attributes.density = div.attributes.density or "normal"
   end
   return product_div(div)
 end
 local function image(image)
   image.attributes.width = image.attributes.width or "80%"
-  image.attributes.height = image.attributes.height or "45%"
+  image.attributes.height = image.attributes.height or "46%"
   return image
 end
 return {
@@ -42,7 +42,7 @@ return {
     end,
     Table = function(tbl)
       -- The same backend/style serves ordinary and explicitly configured tables.
-      return pandoc.Div({tbl}, pandoc.Attr("", {"table"}, {width="0.8"})), false
+      return pandoc.Div({tbl}, pandoc.Attr("", {"table"}, {width="0.92"})), false
     end,
   },
   {

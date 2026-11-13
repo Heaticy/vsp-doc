@@ -1,84 +1,110 @@
-% Reuse Slate Blocks by Hao ZHANG / RaphaelZH (CC BY 4.0).
-% Only fonts, Chinese titles, aspect ratio and the reference-style title panel
-% are adapted locally; the upstream file and photograph remain unmodified.
-\usetheme{Madrid}
-\useoutertheme{miniframes}
-\useinnertheme{circles}
-\setbeamertemplate{navigation symbols}{}
-\usepackage[most]{tcolorbox}
-\usetikzlibrary{positioning}
-% Cover-fitting helper adapted from Slate Blocks (CC BY 4.0).
-\newsavebox{\HypoCoverBox}
-\newcommand{\slatecover}[1]{%
-  \sbox{\HypoCoverBox}{\includegraphics[width=\paperwidth]{#1}}%
-  \ifdim\ht\HypoCoverBox<\paperheight
-    \includegraphics[height=\paperheight]{#1}%
-  \else\usebox{\HypoCoverBox}\fi
-}
-\definecolor{ThemeAccent}{HTML}{8D6444}
-\definecolor{ThemeInk}{HTML}{384C55}
-\definecolor{NatureSky}{HTML}{DFEAF1}
+% nature — photographic cover, pale geometric interiors, an earth palette
+% with one colour per block kind. Design and cover photograph adapted from
+% Slate Blocks by Hao ZHANG / RaphaelZH (CC BY 4.0); see NOTICE.md.
+\HypoFonts{Pagella}{Song}{Pagella}{Song}{Pagella}
+\definecolor{ThemeAccent}{HTML}{8A5A36}
+\definecolor{ThemeInk}{HTML}{33434A}
+\definecolor{ThemePaper}{HTML}{FDFCF9}
+\definecolor{ThemeMuted}{HTML}{6F7C80}
+\definecolor{NatureSky}{HTML}{4F7FA0}
+\definecolor{NatureSage}{HTML}{5F8556}
+\definecolor{NatureGold}{HTML}{B5832A}
+\definecolor{NatureRust}{HTML}{B4533A}
+\definecolor{NatureTeal}{HTML}{3D7F79}
+\definecolor{NatureLilac}{HTML}{7A6B95}
 \definecolor{NatureSand}{HTML}{F2E7D4}
-\definecolor{NatureSage}{HTML}{E1EBDC}
-\definecolor{NatureEarth}{HTML}{EEDBD2}
-\definecolor{NatureRose}{HTML}{ECDBDA}
-\definecolor{NatureTeal}{HTML}{D8E9E4}
-\definecolor{NatureLilac}{HTML}{E4E0EB}
-% Photography stays on the cover. Interiors use two original, very pale,
-% vector corner compositions derived from the sky / foliage / earth palette.
+\colorlet{HypoColornote}{NatureLilac}
+\colorlet{HypoColorobjective}{NatureSky}
+\colorlet{HypoColortip}{NatureGold}
+\colorlet{HypoColorwarning}{NatureRust}
+\colorlet{HypoColortask}{NatureTeal}
+\colorlet{HypoColorsummary}{NatureSage}
+\colorlet{HypoColoranswer}{NatureSage}
+\colorlet{HypoTableHead}{NatureSand}
+\colorlet{HypoTableRowHead}{NatureSand!55!ThemePaper}
+\colorlet{HypoTableStripe}{NatureSand!35!ThemePaper}
+
+\setbeamercolor{normal text}{fg=ThemeInk,bg=ThemePaper}
+\setbeamercolor{structure}{fg=ThemeAccent}
+\setbeamercolor{caption name}{fg=ThemeAccent}
+\setbeamercolor{caption}{fg=ThemeInk}
+\setbeamerfont{frametitle}{series=\bfseries,size=\Large}
+\setbeamertemplate{itemize item}{\raisebox{0.2em}{\tikz\fill[NatureSage](0,0)circle(0.18em);}}
+\setbeamertemplate{itemize subitem}{\raisebox{0.2em}{\tikz\fill[NatureGold](0,0)circle(0.14em);}}
+\setbeamertemplate{enumerate item}{\insertenumlabel.}
+\lstset{backgroundcolor=\color{NatureSand!45!ThemePaper},keywordstyle=\color{NatureTeal}\bfseries,
+  stringstyle=\color{NatureRust}}
+
 \setbeamertemplate{background}{%
   \includegraphics[page=\ifodd\value{framenumber}1\else2\fi,width=\paperwidth,height=\paperheight]{\HypoResourceDir/assets/nature-geometric.pdf}}
-\setbeamercolor{normal text}{fg=ThemeInk}
-\setbeamercolor{structure}{fg=ThemeAccent}
-\setbeamercolor{frametitle}{fg=ThemeInk,bg=NatureSand}
-\setbeamercolor{section in head/foot}{fg=ThemeInk,bg=NatureSky}
-\setbeamercolor{subsection in head/foot}{fg=ThemeInk,bg=NatureSky}
-\setbeamercolor{mini frame}{fg=ThemeInk,bg=NatureSky}
-\setbeamercolor{author in head/foot}{fg=ThemeInk,bg=NatureSage}
-\setbeamercolor{title in head/foot}{fg=ThemeInk,bg=NatureSky}
-\setbeamercolor{date in head/foot}{fg=ThemeInk,bg=NatureSand}
-\setbeamercolor{caption}{fg=ThemeInk}
-\setbeamercolor{caption name}{fg=ThemeInk}
+\makeatletter
+\setbeamertemplate{frametitle}{%
+  \vskip4.5mm
+  \hbox to\textwidth{\usebeamerfont{frametitle}\color{ThemeInk}\strut\insertframetitle\hfil}%
+  \ifx\insertframesubtitle\@empty\else{\usebeamerfont{framesubtitle}\color{ThemeMuted}\insertframesubtitle\par}\fi
+  \nointerlineskip\vskip2.9mm
+  \hbox{\color{NatureSky}\rule{5mm}{1.4pt}\color{NatureSage}\rule{5mm}{1.4pt}\color{NatureGold}\rule{5mm}{1.4pt}\color{NatureRust}\rule{5mm}{1.4pt}}%
+  \vskip0.5mm}
+\setbeamertemplate{footline}{%
+  \hbox to\paperwidth{\hskip10mm{\usebeamerfont{footline}\color{ThemeMuted}%
+    \ifnum\c@section>0 \insertsectionhead\fi}\hfill
+    {\usebeamerfont{footline}\color{ThemeAccent}\insertframenumber}\hskip10mm}\vskip4mm}
+\makeatother
 
+\tcbset{
+  hypo/block/.style={
+    enhanced,arc=1.6mm,boxrule=0pt,frame hidden,
+    colback=HypoBlockColor!9!ThemePaper,colbacktitle=HypoBlockColor!22!ThemePaper,
+    coltext=ThemeInk,coltitle=HypoBlockColor!60!black,
+    fonttitle=\usebeamerfont{block title},
+    fontupper=\usebeamerfont{block body}\setlength{\parskip}{0.25em},
+    title=\HypoBlockTitle,
+    left=2.8mm,right=2.8mm,top=1.4mm,bottom=1.6mm,toptitle=0.8mm,bottomtitle=0.8mm,
+    hypo/block skip=1.8mm,hypo/block top skip=3mm,after skip=1.8mm,
+    drop fuzzy shadow={ThemeInk!35!ThemePaper}},
+  hypo/family answer/.style={colback=ThemePaper,colbacktitle=ThemePaper,drop fuzzy shadow={ThemePaper},
+    borderline west={0.6mm}{0pt}{HypoBlockColor!60!ThemePaper}},
+}
 
+\newsavebox{\HypoCoverBox}
+\newcommand{\NatureCover}[1]{%
+  \sbox{\HypoCoverBox}{\includegraphics[width=\paperwidth]{#1}}%
+  \ifdim\ht\HypoCoverBox<\paperheight\includegraphics[height=\paperheight]{#1}\else\usebox{\HypoCoverBox}\fi}
 
-\NewDocumentEnvironment{ThemeBlock}{m m +b}{%
-  \begingroup
-  \def\ThisBlockColor{NatureSand}%
-  \ifstrequal{#1}{note}{\def\ThisBlockColor{NatureLilac}}{}%
-  \ifstrequal{#1}{objective}{\def\ThisBlockColor{NatureSky}}{}%
-  \ifstrequal{#1}{tip}{\def\ThisBlockColor{NatureSand}}{}%
-  \ifstrequal{#1}{warning}{\def\ThisBlockColor{NatureEarth}}{}%
-  \ifstrequal{#1}{task}{\def\ThisBlockColor{NatureTeal}}{}%
-  \ifstrequal{#1}{info}{\def\ThisBlockColor{NatureSage}}{}%
-  \begin{tcolorbox}[
-    enhanced,arc=1.5mm,boxrule=0pt,
-    colback=\ThisBlockColor!18!white,colbacktitle=\ThisBlockColor,
-    coltext=ThemeInk,coltitle=ThemeInk,
-    fonttitle=\usebeamerfont{block title},fontupper=\usebeamerfont{block body},
-    title={#2},left=1.5mm,right=1.5mm,top=0.8mm,bottom=0.8mm,
-    toptitle=0.6mm,bottomtitle=0.6mm,before skip=1.2mm,after skip=1.4mm,
-    shadow={0.5mm}{-0.5mm}{0mm}{ThemeInk!12!white,opacity=0.4}]
-    #3
-  \end{tcolorbox}
-  \endgroup
-}{}
+\renewcommand{\HypoTitlePage}{%
+  \begingroup\setbeamertemplate{background}{}%
+  \begin{frame}[plain,noframenumbering]
+  \begin{tikzpicture}[remember picture,overlay]
+    \node[inner sep=0pt] at (current page.center) {\NatureCover{\HypoResourceDir/assets/nature-cover.jpg}};
+    \fill[white,opacity=0.82] ([yshift=-0.16\paperheight]current page.north west) rectangle ([yshift=-0.60\paperheight]current page.north east);
+    \node[anchor=north west,inner sep=0pt,text width=0.82\paperwidth,align=flush left]
+      at ([xshift=12mm,yshift=-0.21\paperheight]current page.north west) {%
+      {\usebeamerfont{title}\color{ThemeInk}\inserttitle\par}%
+      \HypoIfSubtitle{\vskip2mm{\usebeamerfont{subtitle}\color{ThemeAccent}\insertsubtitle\par}}{}%
+      \vskip3.5mm{\normalsize\color{ThemeInk}\insertauthor\enspace{\color{ThemeMuted}·}\enspace{\small\insertinstitute}\par}};
+    \node[anchor=south east,inner sep=1.5mm,fill=white,fill opacity=0.8,text opacity=1,text=ThemeInk,font=\small]
+      at ([xshift=-8mm,yshift=7mm]current page.south east) {\insertdate};
+  \end{tikzpicture}
+  \end{frame}\endgroup}
 
-\newcommand{\ExperimentTitle}{%
-  \begingroup\usebackgroundtemplate{}%
-  \begin{frame}[plain]
-    \begin{tikzpicture}[remember picture,overlay]
-      \node[inner sep=0pt,opacity=0.55] at (current page.center)
-        {\slatecover{\HypoResourceDir/assets/nature-cover.png}};
-      \node[align=center,text width=0.76\paperwidth,inner sep=4mm,
-        draw=ThemeAccent!80,fill=white,fill opacity=0.86,text opacity=1,
-        text=ThemeInk,line width=0.45pt]
-        at ([yshift=-0.27\paperheight]current page.north)
-        {{\usebeamerfont{title}\inserttitle}\\[6pt]
-         {\usebeamerfont{subtitle}\insertsubtitle}};
-      \node[text=ThemeInk] at ([yshift=-0.46\paperheight]current page.north) {\insertauthor};
-      \node[text=ThemeInk] at ([yshift=-0.54\paperheight]current page.north) {\insertinstitute};
-      \node[text=ThemeInk] at ([yshift=-0.87\paperheight]current page.north) {\insertdate};
-      \node[text=ThemeInk,font=\bfseries\large] at ([yshift=-0.96\paperheight]current page.north) {HypoDoc};
-    \end{tikzpicture}
+\renewcommand{\HypoSectionPage}{%
+  \begin{frame}[plain,noframenumbering]
+  \begin{tikzpicture}[remember picture,overlay]
+    \node[anchor=west,inner sep=0pt,text width=0.7\paperwidth,align=flush left]
+      at ([xshift=16mm]current page.west) {%
+      {\large\color{NatureGold}\bfseries Part\ \insertsectionnumber\par}\vskip2mm
+      {\usebeamerfont{title}\color{ThemeInk}\insertsectionhead\par}\vskip3mm
+      \hbox{\color{NatureSky}\rule{8mm}{2pt}\color{NatureSage}\rule{8mm}{2pt}\color{NatureGold}\rule{8mm}{2pt}\color{NatureRust}\rule{8mm}{2pt}}};
+  \end{tikzpicture}
+  \end{frame}}
+
+\renewcommand{\HypoClosingPage}[1]{%
+  \begingroup\setbeamertemplate{background}{}%
+  \begin{frame}[plain,noframenumbering]
+  \begin{tikzpicture}[remember picture,overlay]
+    \node[inner sep=0pt,opacity=0.9] at (current page.center) {\NatureCover{\HypoResourceDir/assets/nature-cover.jpg}};
+    \node[fill=white,fill opacity=0.82,text opacity=1,inner xsep=9mm,inner ysep=5mm,text width=0.6\paperwidth,align=flush center]
+      at ([yshift=0.12\paperheight]current page.center) {%
+      {\usebeamerfont{title}\color{ThemeInk}#1\par}\vskip2mm{\small\color{ThemeMuted}\insertauthor\par}};
+  \end{tikzpicture}
   \end{frame}\endgroup}

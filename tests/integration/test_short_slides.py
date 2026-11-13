@@ -3,7 +3,7 @@ import pytest
 from hypodoc.convert import ConversionError, convert_markdown
 
 
-@pytest.mark.parametrize("theme", ["plain", "simple"])
+@pytest.mark.parametrize("theme", ["simple", "nature"])
 @pytest.mark.parametrize("setting,has_cover", [("", True), ("title_page: true\n", True), ("title_page: false\n", False)])
 def test_cover_switch_preserves_default_and_document_title(tmp_path, theme, setting, has_cover):
     source = tmp_path / "short.md"
@@ -12,8 +12,7 @@ def test_cover_switch_preserves_default_and_document_title(tmp_path, theme, sett
     convert_markdown(source, output)
     tex = output.read_text()
     body = tex.split(r"\begin{document}", 1)[1]
-    cover = r"\ExperimentTitle" if theme == "simple" else r"\frame[plain]{\titlepage}"
-    assert (cover in body) == has_cover
+    assert (r"\HypoTitlePage" in body) == has_cover
     assert "Short report" in tex
     assert "Evidence." in body
 

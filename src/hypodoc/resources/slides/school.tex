@@ -1,16 +1,19 @@
-% FZU_Beamer.sty is loaded unchanged from the upstream project.
+% school — FZU-derived ShanghaiTech identity: a light navigation header with
+% section cells and page dots, a crimson frame-title band, a two-row footer and
+% a standard or diagonal cover. FZU_Beamer.sty is loaded unchanged from the
+% upstream project; every adaptation below is a first-party override.
+\HypoFonts{Termes}{Song}{Termes}{Song}{Termes}
 \usepackage{FZU_Beamer}
 \usepackage[fit]{truncate}
-\usepackage{tcolorbox}
 \definecolor{ThemeAccent}{HTML}{982B40}
 \definecolor{ThemeInk}{HTML}{303641}
+\definecolor{ThemePaper}{HTML}{FFFFFF}
+\definecolor{ThemeMuted}{HTML}{6B6F78}
 \definecolor{SchoolNav}{HTML}{F4EDF0}
 \definecolor{SchoolNavMuted}{HTML}{69585E}
 \definecolor{SchoolPanel}{HTML}{F1E2E7}
 \definecolor{SchoolBlockInk}{HTML}{763548}
 \definecolor{SchoolBrand}{HTML}{9D0A12}
-% First-party layout overrides; keep the vendored upstream file unchanged.
-
 
 \setbeamercolor{normal text}{fg=ThemeInk}
 \setbeamercolor{structure}{fg=ThemeAccent}
@@ -31,6 +34,12 @@
 \setbeamercolor{block body}{fg=ThemeInk,bg=SchoolPanel!23!white}
 \setbeamertemplate{background}{}
 \setbeamertemplate{navigation symbols}{}
+% FZU sets \large for the frame title and 11pt-era sizes; re-assert the shared
+% 10pt hierarchy and keep the navigation text at the old physical size.
+\setbeamerfont{frametitle}{series=\bfseries,size=\Large}
+\setbeamerfont{section in head/foot}{size=\fontsize{6}{7.5}}
+\setbeamersize{text margin left=9mm,text margin right=9mm}
+
 % Bounded, vertically centred navigation. Four or fewer chapters get equal
 % cells and linked page dots; larger decks get a current-chapter breadcrumb.
 % Read the previous pass's .nav, so this also works for raw exported TeX.
@@ -110,9 +119,13 @@
       {\usebeamerfont{framesubtitle}\insertframesubtitle\par}%
     \fi
     \vskip1.8mm
-  \end{beamercolorbox}}
-% Use explicit point sizes and physical row heights, not ex units inherited
-% from a different font. Each field owns its width; long metadata is ellipsised.
+  \end{beamercolorbox}%
+  % Room between the band and the first content line. \addvspace-based skips
+  % (lists, tcolorbox before skip) still collapse at the frame top, so this
+  % carries the full visible gap by itself.
+  \vskip2mm}
+% Explicit point sizes and physical row heights, not ex units inherited from a
+% different font. Each field owns its width; long metadata is ellipsised.
 \newcommand{\SchoolFooterRow}[2]{%
   \begin{beamercolorbox}[wd=\paperwidth]{#1}%
     \vbox to4mm{\vfil\hbox{\hspace*{6mm}%
@@ -129,36 +142,45 @@
       \truncate{0.23\paperwidth}{\beamer@shortdate}\hspace{4mm}%
       \insertframenumber\,/\,\inserttotalframenumber}}}
 \makeatother
+
+% The old block look for every kind: SchoolPanel title bar over a light body,
+% rounded, no rule. Run-in (hint/answer/solution) keeps working through
+% hypo/run-in.
+\tcbset{hypo/block/.style={
+  colback=SchoolPanel!23!white,colframe=SchoolPanel,coltext=ThemeInk,
+  colbacktitle=SchoolPanel,coltitle=SchoolBlockInk,
+  fonttitle=\usebeamerfont{block title},
+  fontupper=\usebeamerfont{block body}\setlength{\parskip}{0.25em},
+  title=\HypoBlockTitle,
+  boxrule=0pt,arc=1.5mm,left=2.5mm,right=2.5mm,top=1.2mm,bottom=1.2mm,
+  toptitle=1mm,bottomtitle=1mm,boxsep=0pt,
+  hypo/block skip=1.4mm,hypo/block top skip=1.4mm,after skip=1.4mm}}
+
 % Official ShanghaiTech SVG artwork, converted to vector PDF without changes.
 \newcommand{\SchoolLogo}{\includegraphics[width=0.23\paperwidth,keepaspectratio]{\HypoResourceDir/assets/logo-red.pdf}}
-\NewDocumentEnvironment{ThemeBlock}{m m +b}{%
-  \begin{tcolorbox}[colback=SchoolPanel!23!white,colframe=SchoolPanel,coltext=ThemeInk,
-    colbacktitle=SchoolPanel,coltitle=SchoolBlockInk,
-    fonttitle=\usebeamerfont{block title},title={#2},
-    boxrule=0pt,arc=1.5mm,left=2.5mm,right=2.5mm,top=1.2mm,bottom=1.2mm,
-    toptitle=1mm,bottomtitle=1mm,boxsep=0pt,before skip=2mm,after skip=2mm]
-    #3\end{tcolorbox}}{}
 \newcommand{\SchoolStandardTitle}{%
   \begin{frame}
     \centering
-    \vspace{1mm}
+    \vspace*{1mm}
     \hfill\SchoolLogo\par
-    \vspace{3mm}
+    \vfill
     \begin{tcolorbox}[width=\linewidth,colback=ThemeAccent,colframe=ThemeAccent,
       coltext=white,boxrule=0pt,arc=2mm,boxsep=0pt,
-      left=5mm,right=5mm,top=5mm,bottom=5mm,
+      left=5mm,right=5mm,top=4.5mm,bottom=4.5mm,
       halign=flush center,before skip=0pt,after skip=0pt]
       {\usebeamerfont{title}\inserttitle\par}%
-      \ifdefempty{\insertsubtitle}{}{\vspace{2mm}%
+      \ifdefempty{\insertsubtitle}{}{\vspace{1.5mm}%
         {\usebeamerfont{subtitle}\insertsubtitle\par}}%
     \end{tcolorbox}
-    \vspace{4mm}
+    \vspace{3mm}
     \begin{minipage}{0.88\linewidth}
-      \centering\setlength{\parskip}{0pt}
-      {\normalsize\insertauthor\par}\vspace{2mm}
-      {\small\insertinstitute\par}\vspace{1.5mm}
+      \centering\setlength{\parskip}{0pt}\linespread{1.15}\selectfont
+      {\normalsize\insertauthor\par}\vspace{1.5mm}
+      {\small\insertinstitute\par}\vspace{1mm}
       {\small\insertdate\par}
     \end{minipage}
+    \vfill
+    \vspace*{7mm}
   \end{frame}}
 
 \newcommand{\SchoolDiagonalTitle}{%
@@ -182,8 +204,8 @@
       \node[anchor=north west,align=left,text width=0.43\paperwidth,
             inner sep=0pt,text=ThemeInk]
         at ([xshift=9mm,yshift=-29mm]current page.north west)
-        {\setlength{\parskip}{0pt}%
-         {\usebeamerfont{title}\fontsize{16}{21}\selectfont\color{ThemeAccent}\inserttitle\par}
+        {\setlength{\parskip}{0pt}\linespread{1.15}\selectfont%
+         {\usebeamerfont{title}\fontsize{16}{18}\selectfont\color{ThemeAccent}\inserttitle\par}
          \ifdefempty{\insertsubtitle}{}{\vspace{2mm}%
            {\usebeamerfont{subtitle}\fontsize{10}{12}\selectfont\insertsubtitle\par}}%
          \vspace{3mm}
@@ -196,10 +218,35 @@
     \end{tikzpicture}
   \end{frame}}
 
-\newcommand{\ExperimentTitle}{%
+\renewcommand{\HypoTitlePage}{%
   \ifdefstring{\SchoolCoverLayout}{standard}{\SchoolStandardTitle}{%
     \ifdefstring{\SchoolCoverLayout}{diagonal}{\SchoolDiagonalTitle}{%
       \PackageError{HypoDoc}{school_cover must be standard or diagonal}{Choose one of the two documented layouts.}%
     }%
   }%
 }
+
+% The old theme had no divider page; this one echoes its crimson band and keeps
+% the navigation header and footer visible so the current chapter stays lit.
+\renewcommand{\HypoSectionPage}{%
+  \begin{frame}
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[ThemeAccent] ([yshift=-0.38\paperheight]current page.north west)
+      rectangle ([yshift=-0.62\paperheight]current page.north east);
+    \node[anchor=west,inner sep=0pt,text=white!60!ThemeAccent,
+          font=\fontsize{28}{28}\selectfont\bfseries]
+      at ([xshift=9mm,yshift=-0.5\paperheight]current page.north west)
+      {\HypoTwoDigits{\insertsectionnumber}};
+    \node[anchor=west,inner sep=0pt,text=white,text width=0.70\paperwidth,align=flush left]
+      at ([xshift=34mm,yshift=-0.5\paperheight]current page.north west)
+      {\usebeamerfont{title}\insertsectionhead\par};
+  \end{tikzpicture}
+  \end{frame}}
+
+\renewcommand{\HypoClosingPage}[1]{%
+  \begin{frame}
+    \vfill\centering
+    {\usebeamerfont{title}\color{ThemeAccent}#1\par}\vskip3mm
+    {\normalsize\color{SchoolNavMuted}\insertauthor\par}
+    \vfill
+  \end{frame}}

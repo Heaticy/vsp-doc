@@ -1,5 +1,104 @@
+% Shared semantic layer. Every block reaches ThemeBlock with its real kind.
+% A theme styles as much as it cares about through tcolorbox styles:
+%   hypo/block            base look for all blocks
+%   hypo/family <family>  one of: note, objective, tip, warning, task, summary, answer
+%   hypo/run-in           applied to hint, answer and solution before the
+%                         family style: the title runs into the first line
+%   hypo/kind <kind>      the exact kind (note, info, objective, tip, warning,
+%                         task, summary, requirement, deliverable, checklist,
+%                         rubric, question, hint, answer, solution)
+% and colours HypoColor<family> or HypoColor<kind>. Inside a block,
+% HypoBlockColor, \HypoBlockKind, \HypoBlockFamily, \HypoBlockLabel and
+% \HypoBlockTitle (the author's title, else the label) are available.
+% A theme may also replace ThemeBlock, \HypoTitlePage, \HypoSectionPage,
+% \HypoSubsectionPage and \HypoClosingPage entirely.
+\makeatletter
+\newcommand{\HypoDefaultColor}[2]{\@ifundefinedcolor{#1}{\colorlet{#1}{#2}}{}}
+\definecolor{ThemeAccent}{HTML}{3A5A80}
+\definecolor{ThemeInk}{HTML}{25303D}
+\definecolor{ThemePaper}{HTML}{FFFFFF}
 \newif\ifHypoShowAnswers
 \ifdefstring{\HypoAnswerMode}{student}{\HypoShowAnswersfalse}{\HypoShowAnswerstrue}
+
+\newcommand{\HypoKind}[3]{%
+  \expandafter\def\csname HypoFamilyOf#1\endcsname{#2}%
+  \expandafter\def\csname HypoLabelOf#1\endcsname{#3}}
+\HypoKind{note}{note}{说明}
+\HypoKind{info}{note}{信息}
+\HypoKind{checklist}{note}{检查清单}
+\HypoKind{rubric}{note}{评价标准}
+\HypoKind{objective}{objective}{目标}
+\HypoKind{deliverable}{objective}{交付物}
+\HypoKind{tip}{tip}{提示}
+\HypoKind{hint}{tip}{提示}
+\HypoKind{warning}{warning}{注意}
+\HypoKind{requirement}{warning}{要求}
+\HypoKind{task}{task}{任务}
+\HypoKind{question}{task}{问题}
+\HypoKind{summary}{summary}{要点}
+\HypoKind{answer}{answer}{答案}
+\HypoKind{solution}{answer}{解析}
+
+% Block spacing has two knobs because \addvspace collapses at the top of a
+% frame (\pagetotal=0): a block that opens a frame would touch the title.
+% hypo/block skip is the normal \addvspace between elements; hypo/block top
+% skip is forced with \vspace* only when the block is the first thing in the
+% frame — set it so the block edge lands where the first text line would.
+% The `before` code lives in the hypo/before style applied directly by
+% ThemeBlock: themes replace hypo/block wholesale, so it must not sit there.
+\newcommand{\HypoBlockSkip}{1.4mm}
+\newcommand{\HypoBlockTopSkip}{1.4mm}
+\tcbset{
+  hypo/block skip/.store in=\HypoBlockSkip,
+  hypo/block top skip/.store in=\HypoBlockTopSkip,
+  hypo/before/.style={before={\par\ifvmode%
+    \ifdim\pagetotal=\z@\relax\vspace*{\HypoBlockTopSkip}%
+    \else\addvspace{\glueexpr\HypoBlockSkip-\parskip}\fi%
+    \nointerlineskip\fi%
+    \lineskip\z@skip\noindent}},
+  hypo/block/.style={
+    enhanced,arc=1.2mm,boxrule=0pt,leftrule=0.9mm,
+    colback=HypoBlockColor!6!ThemePaper,colframe=HypoBlockColor,
+    colbacktitle=HypoBlockColor!6!ThemePaper,coltitle=HypoBlockColor!80!ThemeInk,coltext=ThemeInk,
+    fonttitle=\usebeamerfont{block title},fontupper=\usebeamerfont{block body}\setlength{\parskip}{0.25em},
+    title=\HypoBlockTitle,attach title to upper={\par\smallskip},
+    left=2.4mm,right=2.4mm,top=1.4mm,bottom=1.4mm,
+    after skip=1.4mm},
+  % Hints, answers and solutions follow a question: their title runs in.
+  hypo/run-in/.style={title=\HypoBlockTitle,attach title to upper={\hspace{0.7em}}},
+}
+\def\HypoFamilies{note,objective,tip,warning,task,summary,answer}
+\def\HypoKinds{note,info,objective,tip,warning,task,summary,requirement,deliverable,checklist,rubric,question,hint,answer,solution}
+\@for\HypoName:=\HypoFamilies\do{\expanded{\noexpand\tcbset{hypo/family \HypoName/.style={}}}}
+\@for\HypoName:=\HypoKinds\do{\expanded{\noexpand\tcbset{hypo/kind \HypoName/.style={}}}}
+% Called by the template after the theme: fill in whatever it left undefined.
+\newcommand{\HypoFinishColors}{%
+  \HypoDefaultColor{ThemeMuted}{ThemeInk!65!ThemePaper}%
+  \@for\HypoName:=\HypoFamilies\do{\HypoDefaultColor{HypoColor\HypoName}{ThemeAccent}}%
+  \HypoDefaultColor{HypoTableHead}{ThemeAccent!12!ThemePaper}%
+  \HypoDefaultColor{HypoTableHeadFg}{ThemeInk}%
+  \HypoDefaultColor{HypoTableRowHead}{ThemeAccent!7!ThemePaper}%
+  \HypoDefaultColor{HypoTableStripe}{ThemeAccent!4!ThemePaper}}
+
+% Inside a block: \HypoBlockKind, \HypoBlockFamily, \HypoBlockLabel,
+% \HypoBlockTitle and colour HypoBlockColor.
+\newcommand{\HypoBlockSetup}[2]{%
+  \def\HypoBlockKind{#1}%
+  \edef\HypoBlockFamily{\csname HypoFamilyOf#1\endcsname}%
+  \edef\HypoBlockLabel{\csname HypoLabelOf#1\endcsname}%
+  \ifstrequal{#1}{question}{\ifHypoQuestionNumbered\edef\HypoBlockLabel{\HypoBlockLabel\,\thehypoquestion}\fi}{}%
+  \def\HypoBlockTitle{#2}\def\HypoBlockGivenTitle{#2}%
+  \ifx\HypoBlockTitle\HypoBlockLabel\def\HypoBlockGivenTitle{}\fi
+  \ifstrempty{#2}{\let\HypoBlockTitle\HypoBlockLabel}{}%
+  \@ifundefinedcolor{HypoColor#1}{\colorlet{HypoBlockColor}{HypoColor\HypoBlockFamily}}{\colorlet{HypoBlockColor}{HypoColor#1}}}
+\newcommand{\HypoRunIn}[1]{\ifcsname HypoRunIn@#1\endcsname hypo/run-in,\fi}
+\@namedef{HypoRunIn@hint}{}\@namedef{HypoRunIn@answer}{}\@namedef{HypoRunIn@solution}{}
+\newif\ifHypoQuestionNumbered
+\NewDocumentEnvironment{ThemeBlock}{m m +b}{%
+  \begingroup\HypoBlockSetup{#1}{#2}%
+  \expanded{\noexpand\begin{tcolorbox}[hypo/before,hypo/block,\HypoRunIn{#1}hypo/family \HypoBlockFamily,hypo/kind #1]}%
+  #3\end{tcolorbox}\endgroup}{}
+
 \NewDocumentCommand{\HypoTableConfig}{m}{}
 \NewDocumentCommand{\HypoTableColumn}{m}{}
 \NewDocumentCommand{\HypoTableColumnSpec}{m}{}
@@ -11,22 +110,76 @@
 \NewDocumentEnvironment{HypoWarning}{O{} +b}{\begin{ThemeBlock}{warning}{#1}#2\end{ThemeBlock}}{}
 \NewDocumentEnvironment{HypoTask}{O{} +b}{\begin{ThemeBlock}{task}{#1}#2\end{ThemeBlock}}{}
 \NewDocumentEnvironment{HypoSummary}{O{} +b}{\begin{ThemeBlock}{summary}{#1}#2\end{ThemeBlock}}{}
-\NewDocumentEnvironment{HypoRequirement}{O{} +b}{\begin{ThemeBlock}{warning}{#1}#2\end{ThemeBlock}}{}
-\NewDocumentEnvironment{HypoDeliverable}{O{} +b}{\begin{ThemeBlock}{objective}{#1}#2\end{ThemeBlock}}{}
-\NewDocumentEnvironment{HypoChecklist}{O{} +b}{\begin{ThemeBlock}{note}{#1}#2\end{ThemeBlock}}{}
-\NewDocumentEnvironment{HypoRubric}{O{} +b}{\begin{ThemeBlock}{note}{#1}#2\end{ThemeBlock}}{}
+\NewDocumentEnvironment{HypoRequirement}{O{} +b}{\begin{ThemeBlock}{requirement}{#1}#2\end{ThemeBlock}}{}
+\NewDocumentEnvironment{HypoDeliverable}{O{} +b}{\begin{ThemeBlock}{deliverable}{#1}#2\end{ThemeBlock}}{}
+\NewDocumentEnvironment{HypoChecklist}{O{} +b}{\begin{ThemeBlock}{checklist}{#1}#2\end{ThemeBlock}}{}
+\NewDocumentEnvironment{HypoRubric}{O{} +b}{\begin{ThemeBlock}{rubric}{#1}#2\end{ThemeBlock}}{}
 \newcounter{hypoquestion}
 \NewDocumentEnvironment{HypoQuestion}{O{} O{} O{true} O{outline} +b}{%
-  \ifstrequal{#3}{false}{}{\refstepcounter{hypoquestion}}%
+  \ifstrequal{#3}{false}{\HypoQuestionNumberedfalse}{\HypoQuestionNumberedtrue\refstepcounter{hypoquestion}}%
   \ifstrempty{#1}{}{\label{#1}}%
-  \begin{ThemeBlock}{task}{#2}#5\end{ThemeBlock}}{}
-\NewDocumentEnvironment{HypoHint}{O{} O{} +b}{\begin{ThemeBlock}{tip}{#1}#3\end{ThemeBlock}}{}
-\NewDocumentEnvironment{HypoAnswer}{O{} O{} +b}{\ifHypoShowAnswers\begin{ThemeBlock}{info}{#1}#3\end{ThemeBlock}\fi}{}
-\NewDocumentEnvironment{HypoSolution}{O{} O{} +b}{\ifHypoShowAnswers\begin{ThemeBlock}{info}{#1}#3\end{ThemeBlock}\fi}{}
-\NewDocumentEnvironment{HypoQA}{O{} O{} +b}{\ifstrempty{#1}{}{{\bfseries #1}\par\smallskip}#3}{}
+  \begin{ThemeBlock}{question}{#2}#5\end{ThemeBlock}}{}
+\NewDocumentEnvironment{HypoHint}{O{} O{} +b}{\begin{ThemeBlock}{hint}{#1}#3\end{ThemeBlock}}{}
+\NewDocumentEnvironment{HypoAnswer}{O{} O{} +b}{\ifHypoShowAnswers\begin{ThemeBlock}{answer}{#1}#3\end{ThemeBlock}\fi}{}
+\NewDocumentEnvironment{HypoSolution}{O{} O{} +b}{\ifHypoShowAnswers\begin{ThemeBlock}{solution}{#1}#3\end{ThemeBlock}\fi}{}
+\NewDocumentEnvironment{HypoQA}{O{} O{} +b}{\ifstrempty{#1}{}{{\usebeamerfont{block title}\usebeamercolor[fg]{structure}#1}\par\smallskip}#3}{}
 \NewDocumentCommand{\HypoFigureEx}{m m m m m}{%
   \begin{figure}\centering
-  \includegraphics[width=#4,height=0.50\textheight,keepaspectratio]{#2}%
+  \includegraphics[width=#4,height=0.55\textheight,keepaspectratio]{#2}%
   \ifstrempty{#3}{}{\caption{#3}}\ifstrempty{#1}{}{\label{#1}}%
   \end{figure}}
 \NewDocumentCommand{\HypoRef}{m}{\ref{#1}}
+
+% Page hooks with plain defaults; themes replace them.
+\newcommand{\HypoTitlePage}{\begin{frame}[plain]\titlepage\end{frame}}
+\newcommand{\HypoSectionPage}{\begin{frame}[plain]\vfill\centering
+  {\usebeamercolor[fg]{structure}\usebeamerfont{title}\insertsectionhead\par}\vfill\end{frame}}
+\newcommand{\HypoSubsectionPage}{\begin{frame}\vfill\centering
+  {\usebeamerfont{frametitle}\insertsubsectionhead\par}\vfill\end{frame}}
+\newcommand{\HypoClosingPage}[1]{\begin{frame}[plain]\vfill\centering
+  {\usebeamercolor[fg]{structure}\usebeamerfont{title}#1\par}\vfill\end{frame}}
+\newcommand{\HypoIfSubtitle}[2]{\ifx\insertsubtitle\empty#2\else\ifx\insertsubtitle\relax#2\else#1\fi\fi}
+\newcommand{\HypoIfNonEmpty}[3]{\setbox0\hbox{#1}\ifdim\wd0>0pt #2\else #3\fi}
+\newcommand{\HypoTwoDigits}[1]{\ifnum#1<10 0\fi\number#1}
+
+% Body text runs at \linespread{1.4} for CJK readability; display roles keep
+% tight leading even when they wrap. \usebeamerfont ends in \selectfont, so a
+% flagged name sets \linespread{1.15} just before its font is selected.
+\newcommand{\HypoTightLeading}[1]{\@namedef{HypoTightLeading@#1}{}}
+\HypoTightLeading{title}\HypoTightLeading{subtitle}
+\HypoTightLeading{author}\HypoTightLeading{institute}\HypoTightLeading{date}
+\HypoTightLeading{frametitle}\HypoTightLeading{framesubtitle}
+\HypoTightLeading{block title}\HypoTightLeading{footline}
+\HypoTightLeading{section in head/foot}\HypoTightLeading{section in toc}
+\HypoTightLeading{caption}\HypoTightLeading{caption name}
+\renewcommand\beamer@usebeamerfont[1]{%
+  \csname beamer@thmfinherits@#1\endcsname
+  \ifcsname HypoTightLeading@#1\endcsname\linespread{1.15}\fi
+  \csname beamer@thmfsize@#1\endcsname
+  \csname beamer@thmfshape@#1\endcsname
+  \csname beamer@thmfseries@#1\endcsname
+  \csname beamer@thmffamily@#1\endcsname
+  \selectfont}
+
+% Beamer's `t` frame key inserts .2cm of stretchable glue between the frame
+% title box and the content on every frame; zero it so the title-to-content
+% gap is governed by the theme's own trailing spacing alone. The hardcoded
+% \vskip0.25em at the end of the title box is likewise removed so each theme's
+% trailing \vskip is the only gap it declares.
+\define@key{beamerframe}{t}[true]{%
+  \beamer@frametopskip=0pt\relax%
+  \beamer@framebottomskip=0pt plus 1fill\relax%
+  \beamer@frametopskipautobreak=\beamer@frametopskip\relax%
+  \beamer@framebottomskipautobreak=\beamer@framebottomskip\relax}
+\expandafter\patchcmd\csname endbeamer@frameslide\endcsname
+  {\vskip0.25em}{\vskip\z@}%
+  {\typeout{HypoDoc: removed beamer's frametitle tail glue}}%
+  {\typeout{HypoDoc: WARNING could not patch frametitle tail glue}}
+% Lists should not push the first line further away from the title: slightly
+% tighter top and item glue than beamer's defaults at the 10pt base size.
+\def\@listi{\leftmargin\leftmargini
+            \topsep 1.5\p@ \@plus1\p@ \@minus1\p@
+            \parsep 0\p@
+            \itemsep 2.5\p@ \@plus1.5\p@ \@minus1.5\p@}
+\let\@listI\@listi
+\makeatother

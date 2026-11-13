@@ -38,14 +38,19 @@ date: 2026 年 9 月 21 日
     assert not any(d["code"] == "LAYOUT_OVERFLOW" for d in json.loads(result.stdout)["diagnostics"])
     pdf = source.with_suffix(".pdf")
     pages = extract_text(pdf).split("\f")
-    assert int(read_pdf_info(pdf)["pages"]) == chapters + 1
+    # Cover, then a divider and one frame per chapter.
+    assert int(read_pdf_info(pdf)["pages"]) == 2 * chapters + 1
     for name in ["张明", "李华", "王芳", "陈晨", "刘洋", "赵敏"]:
         assert name in pages[0]
-    assert "科研排版团队" in pages[1]
-    if chapters > 4:
-        assert "1/8章节" in "".join(pages[1].split())
-        assert "8/8章节" in "".join(pages[8].split())
-    assert "2026" in pages[1] and "21" in pages[1]
+    # Full author names stay on the cover; the two-row footer carries the
+    # short author | institute on row 1 and title | date | page on row 2.
+    assert "张明" not in pages[2]
+    assert "科研排版团队" in pages[2]
+    assert "面向科研协作" in pages[2]
+    assert "2026" in pages[2]
+    if chapters > 5:
+        assert "1/8章节" in "".join(pages[2].split())
+        assert "8/8章节" in "".join(pages[16].split())
     # All emitted words must stay on the canvas. Overlay boxes can overflow
     # without producing a TeX warning, hence this independent geometry check.
     bbox = subprocess.check_output(["pdftotext", "-bbox", str(pdf), "-"], text=True)
@@ -69,6 +74,6 @@ def test_school_many_pages_in_one_chapter(runner, cli_app, tmp_path):
                       "\n".join(f"\n### 页面 {i}\n\n正文。\n" for i in range(1, 15)))
     result = runner.invoke(cli_app, ["build", str(source), "--strict", "--json"])
     assert result.exit_code == 0, result.output
-    text = extract_text(source.with_suffix(".pdf"))
-    assert "14 页" in text
-    assert int(read_pdf_info(source.with_suffix(".pdf"))["pages"]) == 15
+    pages = extract_text(source.with_suffix(".pdf")).split("\f")
+    assert int(read_pdf_info(source.with_suffix(".pdf"))["pages"]) == 16
+    assert "唯一章节" in pages[2] and "页面 1" in pages[2]

@@ -9,6 +9,16 @@ import tempfile
 from hypodoc.configuration import ConfigurationError, load_frontmatter, optional_scalar
 
 ROOT = Path(__file__).resolve().parent / "resources" / "slides"
+THEME_ASSETS = {
+    "school": ["FZU_Beamer.sty", "assets/logo-red.pdf", "assets/logo-white.pdf"],
+    "academic": [],
+    "lecture": [],
+    "pitch": [],
+    "simple": [],
+    "nature": ["assets/nature-cover.jpg", "assets/nature-geometric.pdf"],
+    "ink": ["assets/ink-hills.jpg", "assets/ink-branch.jpg"],
+    "dark": [],
+}
 
 
 @dataclass(frozen=True)
@@ -17,9 +27,9 @@ class SlideSettings:
     font_preset: str = "preferred"
 
 
-def settings(source: Path, school_cover: str | None = None) -> SlideSettings:
+def settings(source: Path) -> SlideSettings:
     metadata = load_frontmatter(source)
-    cover = school_cover if school_cover is not None else (optional_scalar(metadata, "school_cover") or "standard")
+    cover = optional_scalar(metadata, "school_cover") or "standard"
     fonts = optional_scalar(metadata, "font_preset") or "preferred"
     if cover not in {"standard", "diagonal"}:
         raise ConfigurationError("school_cover must be standard or diagonal.")
@@ -28,21 +38,14 @@ def settings(source: Path, school_cover: str | None = None) -> SlideSettings:
     return SlideSettings(cover, fonts)
 
 
-def export(parent: Path, theme: str | None = None) -> Path:
+def export(parent: Path, theme: str) -> Path:
     """Never replace a user's existing resource folder or follow its symlinks."""
-    if theme is None:
-        files = sorted(p for p in ROOT.rglob("*") if p.is_file())
-    else:
-        selected = {
-            "school": ["FZU_Beamer.sty", "assets/logo-red.pdf", "assets/logo-white.pdf"],
-            "simple": ["assets/simple-background.pdf"],
-            "nature": ["assets/nature-cover.png", "assets/nature-geometric.pdf"],
-        }
-        if theme not in selected:
-            raise ValueError(f"No packaged resources for {theme}")
-        names = [f"{theme}.tex", "fonts.tex", "semantics.tex", "hypodoc-pandoc.sty",
-                 "NOTICE.md", "CC-BY-4.0.txt", *selected[theme]]
-        files = sorted(ROOT / name for name in names)
+    if theme not in THEME_ASSETS:
+        raise ValueError(f"No packaged resources for {theme}")
+    names = [f"{theme}.tex", "fonts.tex", "semantics.tex", "hypodoc-pandoc.sty", "NOTICE.md", *THEME_ASSETS[theme]]
+    if theme == "nature":
+        names.append("CC-BY-4.0.txt")
+    files = sorted(ROOT / name for name in names)
     digest = hashlib.sha256()
     for path in files:
         digest.update(path.relative_to(ROOT).as_posix().encode() + b"\0")
