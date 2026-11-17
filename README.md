@@ -1,6 +1,6 @@
 # HypoDoc
 
-**把材料交给 AI，用 Markdown 写出文档和 Slides，再生成 PDF。**
+**把材料交给 AI，用 Markdown 写出文档和 Slides，生成 PDF 与离线网页。**
 
 适合中文技术文档、项目说明、复习资料、速查表和学术演示。源文件始终可编辑；不需要手工维护生成的 LaTeX。
 
@@ -47,7 +47,14 @@ hypodoc init document.md --template document
 hypodoc build document.md
 ```
 
-需要指定位置时加 `--output build/result.pdf`；需要 TeX 时用 `hypodoc convert slides.md`。
+需要指定位置时加 `--output build/result.pdf`；需要 TeX 时用 `hypodoc convert slides.md`。同一份 Slides 可输出离线 Reveal.js 网页：
+
+```sh
+hypodoc build slides.md --format html --output build/web/
+python3 -m http.server --directory build/web/ 8000
+```
+
+用浏览器打开 `http://127.0.0.1:8000/`。Reveal.js 随包提供，不依赖 CDN；图片保持原分辨率，PDF/TikZ 图在构建时转成 SVG。外部主题可用语义 div/span 为 PDF 和网页分别定义布局，并从主题的 `web/widgets/` 加载交互控件。写法见[幻灯片语法](Skills/hypodoc/references/syntax.md#同一份源文件输出网页)，接口见[主题作者文档](Docs/themes-and-fonts.md#双目标语义构件接口)。
 
 ## 选择样式与模板
 

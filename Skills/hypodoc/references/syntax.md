@@ -142,6 +142,66 @@ $10^{-5}$
 - 中心差分：二阶
 ```
 
+### 同一份源文件输出网页
+
+```sh
+hypodoc build slides.md --format html --output build/web/
+python3 -m http.server --directory build/web/ 8000
+# 浏览器打开 http://127.0.0.1:8000/
+```
+
+网页使用随 HypoDoc 分发的 Reveal.js 5.2.1（MIT），不加载 CDN。`###` 对应一页，`#` 提供章节眉题；封面由 `title_page` 控制。输出目录包含运行时、主题、原分辨率图片和构建时转成 SVG 的 PDF/TikZ 图，可整体复制到静态网站。交互控件是 ES module，本地预览需用 HTTP 服务；直接打开 `index.html` 可看静态回退内容。
+
+#### 外部主题的语义构件
+
+主题在 `components.json` 注册自己的类名。正文写内容，字体、颜色、留白和两端的排版由主题决定。例如一个课程主题可以提供论文页、图注、定义和多图预设：
+
+````markdown
+### Neural Rendering Hardware
+
+:::: {.paper layout=photo-with-citation}
+::: {.photo caption="(a) Rendering · (b) Accelerator · (c) Applications"}
+![](assets/overview.png){width=95mm height=29mm}
+:::
+
+::: statement
+ICARUS: our NeRF accelerator
+:::
+
+::: description
+ACM TOG (SIGGRAPH Asia) 2022
+:::
+
+::: note
+NeRF makes views of a 3D scene. An accelerator makes a task faster.
+:::
+::::
+````
+
+`layout` 选主题里的版面形状，例如 `two-up-with-note`、`photo-fact-right`、`three-up-with-statistics`。可复用图片宽高；不要在正文写字号、颜色、换行或间距指令。主题可以注册 `.photo`、`.crop`、`.card`、`.figure`、`.image-card`、`.level`、`.ladder` 等短类名；这些名称和预设属于该主题，HypoDoc 不内置课程构件。主题作者接口见 [主题、封面与字体](../../../Docs/themes-and-fonts.md#双目标语义构件接口)。
+
+#### 网页交互与按目标显隐
+
+```markdown
+::: {.web widget=abstraction step=3 levelbar=0}
+这里放同一页的静态图和说明，PDF 照常排版。
+:::
+
+::: {.web-only}
+这段只出现在网页。
+:::
+
+::: {.pdf-only}
+这段只出现在 PDF。
+:::
+```
+
+PDF 去掉 `.web` 的外壳，保留内部内容。网页输出 `<si-abstraction step="3" levelbar="0">`，加载主题 `web/widgets/abstraction.js`；该模块自行注册 custom element。控件文件或注册缺失时仍显示块内内容。除 `widget` 外的属性原样传递；属性值指向现存本地文件时，构建会把文件复制到网页中相同的相对路径。
+
+主题目录的 `web/widgets/` 就是注册表，HypoDoc 不包含课程控件。切页时控件收到 `slideenter` / `slideleave`；换深浅色时网页设置 `html[data-theme]` 和控件 `theme` 属性。相邻页相同 `data-id` 的普通元素由 Reveal 原生 auto-animate 过渡；custom element 内参与过渡的元素应放在 light DOM 中。
+
+TikZ 可作为语义构件的内容保留为 `latex` 代码块；网页构建用主题 `web/diagram-preamble.tex` 单独编译并嵌入 SVG。LaTeX 图形的库、宏和色板由该导言提供。
+
 ## 文告与事务文书
 
 notice、assignment、sheet 中标题不编号，重点用 `**粗体**`；块的属性只用 `title`、`#id`、`kind`、`caption`、`src`、`target`、`choices`。

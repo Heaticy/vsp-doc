@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tempfile
 
+from hypodoc import components
 from hypodoc import document_options
 from hypodoc import diagnostics
 from hypodoc import slides
@@ -97,7 +98,8 @@ def convert_markdown(
         if slides_deck:
             try:
                 normalized_markdown = slides.normalize_slides_markdown(source)
-            except slides.SlidesError as exc:
+                normalized_markdown = components.prepare_markdown(str(normalized_markdown), effective_theme)
+            except (slides.SlidesError, components.ComponentError) as exc:
                 raise ConversionError(str(exc)) from exc
 
             normalized_source = _make_temp_markdown(target_parent, source.name)
@@ -106,6 +108,18 @@ def convert_markdown(
                 encoding="utf-8",
             )
             pandoc_source = normalized_source
+        else:
+            original = source.read_text(encoding="utf-8")
+            frontmatter = _frontmatter_block(original)
+            body = original[len(frontmatter):]
+            try:
+                prepared = components.prepare_markdown(body, effective_theme)
+            except components.ComponentError as exc:
+                raise ConversionError(str(exc)) from exc
+            if prepared != body:
+                normalized_source = _make_temp_markdown(target_parent, source.name)
+                normalized_source.write_text(_prepend_frontmatter(source, prepared), encoding="utf-8")
+                pandoc_source = normalized_source
 
         with (
             resources.as_file(

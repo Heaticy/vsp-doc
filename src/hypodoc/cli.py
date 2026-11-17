@@ -14,6 +14,7 @@ from hypodoc import build as build_module
 from hypodoc import convert as convert_module
 from hypodoc import doctor as doctor_module
 from hypodoc import starter
+from hypodoc import web_slides
 from hypodoc import themes as themes_module
 
 
@@ -133,9 +134,9 @@ def build(
             "--output",
             "-o",
             file_okay=True,
-            dir_okay=False,
+            dir_okay=True,
             writable=True,
-            help="PDF output file.",
+            help="PDF file, or directory for --format html.",
         ),
     ] = None,
     paper: Annotated[
@@ -169,11 +170,23 @@ def build(
             help="Allow missing local assets to render as explicit PDF placeholders.",
         ),
     ] = False,
+    format: Annotated[str, typer.Option("--format", help="Output target: pdf or html.")] = "pdf",
     strict: Annotated[bool, typer.Option(help="Fail on overflow or missing glyphs; preserve existing output.")] = False,
     json_output: Annotated[bool, typer.Option("--json", help="Machine-readable result and warnings.")] = False,
 ) -> None:
-    """Convert HypoDoc Markdown and compile a PDF with XeLaTeX."""
+    """Build a PDF, or an offline Reveal.js presentation with --format html."""
 
+    if format not in {"pdf", "html"}:
+        typer.echo("--format must be pdf or html", err=True)
+        raise typer.Exit(1)
+    if format == "html":
+        try:
+            result = web_slides.build_html(input_path, output or input_path.parent / "web", theme=theme)
+        except (web_slides.WebSlidesError, ValueError, OSError) as exc:
+            typer.echo(str(exc), err=True)
+            raise typer.Exit(1) from exc
+        typer.echo(json.dumps({"ok": True, **asdict(result)}, default=str, ensure_ascii=False) if json_output else f"Generated {result.output_path}")
+        return
     try:
         result = build_module.build_pdf(
             input_path,

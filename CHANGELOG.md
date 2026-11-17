@@ -1,5 +1,11 @@
 # 更新记录
 
+## 1.1.0（未发布）
+
+- `hypodoc build --format html` 生成离线 Reveal.js 5.2.1 幻灯片，运行时随包提供，图片复制原件，PDF 图形与独立 TikZ 转 SVG。
+- 外部主题通过 `components.json` 注册 Pandoc div/span 语义构件，分别提供 LaTeX 和 HTML 模板、按版面形状复用的预设，以及主题自己的 `web/theme.css`。没有使用新构件的 PDF 保持原构建路径。
+- `.web widget=NAME` 在 PDF 保留原内容，在网页加载主题 `web/widgets/NAME.js` 并挂载 `si-NAME`；缺少控件时显示静态内容。新增 `.web-only`、`.pdf-only`、原生 auto-animate、深浅切换与主题层级导航。
+
 ## 1.0.0（未发布）
 
 - Beamer 的 `theme` 和 build / convert 的 `--theme` 支持外部主题目录（相对于源 Markdown，支持中文路径）；只读复制 `theme.tex` 与素材，提供 `\HypoThemeDir` 供主题引用子文件，TeX 导出包含可移动资源快照。补齐主题作者接口与最小示例，并修复 Pandoc 行内代码缺少 `\passthrough` 定义的问题。

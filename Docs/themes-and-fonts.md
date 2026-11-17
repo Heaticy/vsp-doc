@@ -81,6 +81,51 @@ uv run hypodoc convert Examples/external-theme/slides.md -o build/external-theme
 # 可在 build/ 中运行 latexmk -xelatex external-theme.tex
 ```
 
+## 双目标语义构件接口
+
+外部主题可在 `theme.tex` 旁放 `components.json`，在 `web/` 放网页样式、字体、图案和 `widgets/`。HypoDoc 负责解析 Pandoc 原生 div/span、分发目标与复制资源；主题负责构件名称、版面和视觉。没有 `components.json`、也没写目标显隐块的旧文档走原来的 PDF 路径。
+
+最小注册例：
+
+```json
+{
+  "version": 1,
+  "components": {
+    "caption": {
+      "latex": "{\\small ${content}\\par}",
+      "html": "figcaption"
+    },
+    "paper": {
+      "html": "article",
+      "variants": {
+        "photo-with-citation": {
+          "latex": "\\centering ${image}\\par ${title}\\quad ${venue}",
+          "html_template": "<figure>${image}</figure><h3>${title}</h3><p>${venue}</p>",
+          "slots": [
+            {"key": "image", "class": "photo", "index": 0, "mode": "image"},
+            {"key": "title", "class": "statement", "index": 0, "mode": "inline"},
+            {"key": "venue", "class": "description", "index": 0, "mode": "inline"}
+          ]
+        }
+      }
+    }
+  }
+}
+```
+
+- `${content}` 是该块的正文；其余占位符来自该块属性和主题 `defaults`。普通文字会先转义，LaTeX 模板是可信主题代码。
+- `variants` 由正文的 `layout` 选择，未写时选 `default`。同一形状复用同一个预设，字体、间距和排版命令留在模板里。
+- `slots` 从直接子 div 取语义字段；`class` 选类名，`index` 从 0 数。`mode=inline` 渲染正文行内内容，`blocks` 渲染代码或多个块，`image` 在 PDF 渲染图片内容、网页渲染完整图片构件，`attribute` 取 `field` 指定的属性。缺失字段输出空串；`before` / `after` 只在 PDF 字段非空时附加，适合可选图注或注释。
+- `html` 选 HTML 标签，默认 `div`；`html_template` 可用同一组 slot 和块属性重新分组。不要把课程文字写进主题模板。
+- 图片视口可由主题预设的 `photos` 列表给出，例如 `{"viewport":{"width":"516px","height":"240px","--crop-x":"-36px","--crop-y":"-60px"}}`。正文仍引用原图，不必另存低分辨率裁图。
+- `html_asset` 插入主题相对路径的图形，PDF 会在网页构建时转成 SVG。主题图形与 Markdown 图形均保留矢量。
+
+网页样式入口是 `web/theme.css`。页面提供 `header`（章节眉题、页标题、校徽）、`main`、`footer`（课程行、页码），固定 1920×1080、16:9。设置 `web.logo`、`web.logo_light`、`web.course` 和 `web.levels` 可提供校徽、课程行和层级条。带 `level` 的语义块会点亮本页层级；层级按钮跳到对应页。网页自身的非控件内容溢出时等比缩小，控件宿主保持内容区尺寸，不另做缩放。
+
+`web/widgets/NAME.js` 使用 ES module 并自行 `customElements.define('si-NAME', ...)`。模块加载成功且元素注册后才隐藏静态回退。没有控件文件时不加载模块，页面仍显示块内原内容。各控件独立于 HypoDoc 发版。
+
+TikZ 的导言入口是 `web/diagram-preamble.tex`，相对于临时编译目录里的 `theme/` 引用主题文件。HypoDoc 添加 `standalone` 文档类和 `document` 环境，再把每张图编译为 SVG；主题导言不写这两层包装。图形构建需要 XeLaTeX 与 `pdftocairo`。
+
 ## Beamer 主题作者接口
 
 内置主题和外部主题使用同一套接口。主题文件是导言区片段，不写 `\documentclass` 或 `\begin{document}`。**必须提供的是普通文件 `theme.tex`；没有必须重新定义的宏或颜色**，共享层已有可编译的默认值。主题通常会指定三种基础颜色、字体角色和 Beamer 模板。

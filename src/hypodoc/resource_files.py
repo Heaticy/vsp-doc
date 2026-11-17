@@ -174,6 +174,10 @@ def _resource_references_from_ast(document: object) -> Iterable[str]:
 
 
 def _walk(value: object) -> Iterable[object]:
+    if isinstance(value, dict) and value.get("t") == "Div":
+        content = value.get("c", [])
+        if content and "web-only" in content[0][1]:
+            return
     yield value
     if isinstance(value, dict):
         for child in value.values():
