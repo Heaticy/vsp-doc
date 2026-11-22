@@ -1,6 +1,11 @@
 ---
 name: hypodoc
 description: 把用户的材料写成排版好的 PDF：中英文长文、课程笔记、短文、复习题/试卷、速查表、通知、作业要求、清单/事务文书，或 Beamer 幻灯片。你只写带语义标记的 Markdown，`hypodoc` 命令（Pandoc + XeLaTeX）负责排版。用户想要“做成 PDF / 讲义 / 试卷 / 通知 / 幻灯片”时使用。
+kind: tool
+domain: office
+uses: []
+risk: write_confirm
+vault_refs: []
 ---
 
 # HypoDoc
