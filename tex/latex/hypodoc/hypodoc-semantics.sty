@@ -13,6 +13,7 @@
 \providecommand{\HypoAnswerTitleFont}{\HypoTitleFont\bfseries}
 \providecommand{\HypoRubricTitleFont}{\HypoTitleFont\bfseries}
 \providecommand{\HypoIfAnswerVisibleTF}[2]{#1}
+\providecommand{\HypoLabel}[2]{#1}
 \providecommand{\HypoIcon}[1]{\ensuremath{\bullet}}
 \providecommand{\HypoIconTitle}[2]{\HypoIcon{#1}\quad #2}
 
@@ -214,20 +215,20 @@
 
 \NewDocumentEnvironment{HypoQuestion}{O{} O{} O{true} O{outline} +b}{%
   \ifstrequal{#3}{false}{%
-    \HypoQuestionBox{\Hypo@ResolveTitle{#2}{Question}}{#4}{#5}%
+    \HypoQuestionBox{\Hypo@ResolveTitle{#2}{\HypoLabel{题目}{Question}}}{#4}{#5}%
   }{%
     \refstepcounter{HypoQuestion}%
     \if\relax\detokenize{#1}\relax\else\label{#1}\fi
     \ifstrequal{#4}{plain}{%
-      \HypoQuestionBox{\Hypo@ResolvePrefixedTitle{#2}{Question~\theHypoQuestion}}{#4}{#5}%
+      \HypoQuestionBox{\Hypo@ResolvePrefixedTitle{#2}{\HypoLabel{题}{Question}~\theHypoQuestion}}{#4}{#5}%
     }{%
-      \HypoQuestionBox{\Hypo@ResolveTitle{#2}{Question~\theHypoQuestion}}{#4}{#5}%
+      \HypoQuestionBox{\Hypo@ResolveTitle{#2}{\HypoLabel{题}{Question}~\theHypoQuestion}}{#4}{#5}%
     }%
   }%
 }{}
 
 \NewDocumentEnvironment{HypoQA}{O{} O{grouped} +b}{%
-  \HypoBox{HypoQuestion}{question}{\Hypo@ResolveTitle{#1}{Question Set}}{hypobox/qa,fonttitle=\HypoQuestionTitleFont}{%
+  \HypoBox{HypoQuestion}{question}{\Hypo@ResolveTitle{#1}{\HypoLabel{练习}{Exercise}}}{hypobox/qa,fonttitle=\HypoQuestionTitleFont}{%
     \Hypo@ingroupedqatrue
     #3%
     \Hypo@ingroupedqafalse
@@ -236,12 +237,12 @@
 
 \NewDocumentEnvironment{HypoHint}{O{} O{} +b}{%
   \ifHypo@ingroupedqa
-    \HypoQASection{HypoHint}{hint}{\Hypo@ResolveTitle{#1}{Hint}}{#3}%
+    \HypoQASection{HypoHint}{hint}{\Hypo@ResolveTitle{#1}{\HypoLabel{提示}{Hint}}}{#3}%
   \else
     \ifstrequal{#2}{plain}{%
-      \HypoTextQASection{HypoHint}{hint}{\Hypo@ResolveTitle{#1}{Hint}}{#3}%
+      \HypoTextQASection{HypoHint}{hint}{\Hypo@ResolveTitle{#1}{\HypoLabel{提示}{Hint}}}{#3}%
     }{%
-      \HypoSemanticStandardBox{HypoHint}{hint}{\Hypo@ResolveTitle{#1}{Hint}}{#3}%
+      \HypoSemanticStandardBox{HypoHint}{hint}{\Hypo@ResolveTitle{#1}{\HypoLabel{提示}{Hint}}}{#3}%
     }%
   \fi
 }{}
@@ -249,12 +250,12 @@
 \NewDocumentEnvironment{HypoSolution}{O{} O{} +b}{%
   \HypoIfAnswerVisibleTF{%
     \ifHypo@ingroupedqa
-      \HypoQASection{HypoSolution}{solution}{\Hypo@ResolveTitle{#1}{Solution}}{#3}%
+      \HypoQASection{HypoSolution}{solution}{\Hypo@ResolveTitle{#1}{\HypoLabel{解析}{Solution}}}{#3}%
     \else
       \ifstrequal{#2}{plain}{%
-        \HypoTextQASection{HypoSolution}{solution}{\Hypo@ResolveTitle{#1}{Solution}}{#3}%
+        \HypoTextQASection{HypoSolution}{solution}{\Hypo@ResolveTitle{#1}{\HypoLabel{解析}{Solution}}}{#3}%
       }{%
-        \HypoSemanticAnswerBox{HypoSolution}{solution}{\Hypo@ResolveTitle{#1}{Solution}}{#3}%
+        \HypoSemanticAnswerBox{HypoSolution}{solution}{\Hypo@ResolveTitle{#1}{\HypoLabel{解析}{Solution}}}{#3}%
       }%
     \fi
   }{}%
@@ -263,42 +264,42 @@
 \RenewDocumentEnvironment{HypoAnswer}{O{} O{} +b}{%
   \HypoIfAnswerVisibleTF{%
     \ifHypo@ingroupedqa
-      \HypoQASection{HypoAnswer}{answer}{\Hypo@ResolveTitle{#1}{Answer}}{#3}%
+      \HypoQASection{HypoAnswer}{answer}{\Hypo@ResolveTitle{#1}{\HypoLabel{参考答案}{Answer}}}{#3}%
     \else
       \ifstrequal{#2}{plain}{%
-        \HypoTextQASection{HypoAnswer}{answer}{\Hypo@ResolveTitle{#1}{Answer}}{#3}%
+        \HypoTextQASection{HypoAnswer}{answer}{\Hypo@ResolveTitle{#1}{\HypoLabel{参考答案}{Answer}}}{#3}%
       }{%
-        \HypoSemanticAnswerBox{HypoAnswer}{answer}{\Hypo@ResolveTitle{#1}{Answer}}{#3}%
+        \HypoSemanticAnswerBox{HypoAnswer}{answer}{\Hypo@ResolveTitle{#1}{\HypoLabel{参考答案}{Answer}}}{#3}%
       }%
     \fi
   }{}%
 }{}
 
 \NewDocumentEnvironment{HypoObjective}{O{} +b}{%
-  \HypoSemanticStandardBox{HypoSemantic}{objective}{\Hypo@ResolveTitle{#1}{Objective}}{#2}%
+  \HypoSemanticStandardBox{HypoSemantic}{objective}{\Hypo@ResolveTitle{#1}{\HypoLabel{目标}{Objective}}}{#2}%
 }{}
 
 \NewDocumentEnvironment{HypoInfo}{O{} +b}{%
-  \HypoSemanticStandardBox{HypoSemantic}{info}{\Hypo@ResolveTitle{#1}{Info}}{#2}%
+  \HypoSemanticStandardBox{HypoSemantic}{info}{\Hypo@ResolveTitle{#1}{\HypoLabel{信息}{Info}}}{#2}%
 }{}
 
 \NewDocumentEnvironment{HypoTask}{O{} +b}{%
-  \HypoSemanticStandardBox{HypoSemantic}{task}{\Hypo@ResolveTitle{#1}{Task}}{#2}%
+  \HypoSemanticStandardBox{HypoSemantic}{task}{\Hypo@ResolveTitle{#1}{\HypoLabel{任务}{Task}}}{#2}%
 }{}
 
 \NewDocumentEnvironment{HypoRequirement}{O{} +b}{%
-  \HypoSemanticStandardBox{HypoRequirement}{requirement}{\Hypo@ResolveTitle{#1}{Requirement}}{#2}%
+  \HypoSemanticStandardBox{HypoRequirement}{requirement}{\Hypo@ResolveTitle{#1}{\HypoLabel{要求}{Requirement}}}{#2}%
 }{}
 
 \NewDocumentEnvironment{HypoDeliverable}{O{} +b}{%
-  \HypoSemanticStandardBox{HypoSemantic}{deliverable}{\Hypo@ResolveTitle{#1}{Deliverable}}{#2}%
+  \HypoSemanticStandardBox{HypoSemantic}{deliverable}{\Hypo@ResolveTitle{#1}{\HypoLabel{交付物}{Deliverable}}}{#2}%
 }{}
 
 \NewDocumentEnvironment{HypoChecklist}{O{} +b}{%
-  \HypoSemanticStandardBox{HypoSemantic}{checklist}{\Hypo@ResolveTitle{#1}{Checklist}}{#2}%
+  \HypoSemanticStandardBox{HypoSemantic}{checklist}{\Hypo@ResolveTitle{#1}{\HypoLabel{检查清单}{Checklist}}}{#2}%
 }{}
 
 \NewDocumentEnvironment{HypoRubric}{O{} +b}{%
-  \HypoSemanticRubricBox{HypoRubric}{rubric}{\Hypo@ResolveTitle{#1}{Rubric}}{#2}%
+  \HypoSemanticRubricBox{HypoRubric}{rubric}{\Hypo@ResolveTitle{#1}{\HypoLabel{评价标准}{Rubric}}}{#2}%
 }{}
 \makeatother

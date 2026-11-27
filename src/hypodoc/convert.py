@@ -20,7 +20,8 @@ from hypodoc import slide_resources
 from hypodoc import typography
 from hypodoc import handouts
 from hypodoc import sheets
-from hypodoc.configuration import ConfigurationError
+from hypodoc.configuration import ConfigurationError, load_frontmatter
+from hypodoc.build_diagnostics import BuildDiagnostic
 
 
 class ConversionError(RuntimeError):
@@ -33,6 +34,19 @@ class ConversionResult:
 
     input_path: Path
     output_path: Path
+    diagnostics: tuple[BuildDiagnostic, ...] = ()
+
+
+def filter_diagnostics(stderr: str) -> tuple[BuildDiagnostic, ...]:
+    """Structured warnings emitted by the Lua filters (fail-open degradations)."""
+
+    results = []
+    for line in (stderr or "").splitlines():
+        if line.startswith("HYPODOC-DIAGNOSTIC\t"):
+            parts = line.split("\t", 2)
+            if len(parts) == 3:
+                results.append(BuildDiagnostic(parts[1], parts[2]))
+    return tuple(dict.fromkeys(results))
 
 
 def convert_markdown(
@@ -69,6 +83,10 @@ def convert_markdown(
         raise ConversionError(str(exc)) from exc
 
     slides_deck = options.document_type == "beamer"
+    try:
+        themes_module.check_compatibility(options.document_type, options.layout, effective_theme)
+    except themes_module.ThemeError as exc:
+        raise ConversionError(str(exc)) from exc
     try:
         handouts.validate(source, options.layout, effective_theme)
         sheet_orientation = sheets.validate(source, options.layout, effective_theme)
@@ -135,6 +153,7 @@ def convert_markdown(
                 )
             ) as template,
         ):
+            language = document_language(source)
             command = [
                 pandoc,
                 str(pandoc_source),
@@ -148,9 +167,12 @@ def convert_markdown(
                 f"--lua-filter={lua_filter}",
                 f"--metadata=documentclass:{options.document_type}",
                 f"--metadata=layout:{options.layout}",
+                f"--metadata=hypo_lang:{language}",
                 f"--output={temp_path}",
             ]
+            document_filter = resources.files("hypodoc").joinpath("resources", "filters", "document.lua")
             if slides_deck:
+                command.insert(command.index(f"--lua-filter={lua_filter}"), f"--lua-filter={document_filter}")
                 try:
                     asset_dir = slide_resources.export(target_parent, effective_theme)
                 except (OSError, ValueError) as exc:
@@ -166,12 +188,12 @@ def convert_markdown(
                     f"--metadata=school_cover:{settings.school_cover}",
                     f"--metadata=font_preset:{settings.font_preset}",
                     f"--metadata=answer_mode:{options.answer_mode}",
+                    "--metadata=hypo_slides:true",
                     f"--metadata=title_page:{str(slide_options.title_page).lower()}",
                     f"--metadata=section_dividers:{str(slide_options.section_dividers).lower()}",
                     f"--metadata=subsection_dividers:{str(slide_options.subsection_dividers).lower()}",
                 ])
             else:
-                document_filter = resources.files("hypodoc").joinpath("resources", "filters", "document.lua")
                 # Installed wheels are unpacked; keep both filters in package resources.
                 command.insert(command.index(f"--lua-filter={lua_filter}"), f"--lua-filter={document_filter}")
                 if options.layout in {"handout", "sheet"}:
@@ -201,9 +223,11 @@ def convert_markdown(
         if result.returncode != 0:
             detail = _pandoc_error_detail(result)
             raise ConversionError(f"HypoDoc Markdown conversion failed.\n{detail}")
+        filter_warnings = filter_diagnostics(result.stderr)
 
         if not slides_deck:
-            preamble_commands = [f"\\HypoSetAnswerMode{{{options.answer_mode}}}"]
+            preamble_commands = [f"\\HypoSetAnswerMode{{{options.answer_mode}}}",
+                                 f"\\HypoSetLanguage{{{language}}}"]
             if _should_emit_theme_selection(effective_theme, theme):
                 preamble_commands.append(f"\\HypoUseTheme{{{effective_theme}}}")
             if document_style is not None:
@@ -231,7 +255,21 @@ def convert_markdown(
         if normalized_source is not None:
             normalized_source.unlink(missing_ok=True)
 
-    return ConversionResult(input_path=source, output_path=target)
+    return ConversionResult(input_path=source, output_path=target, diagnostics=filter_warnings)
+
+
+def document_language(source: Path) -> str:
+    """``lang: en`` (or en-US, ...) switches default labels to English."""
+
+    try:
+        value = str(load_frontmatter(source).get("lang") or "").strip().lower()
+    except ConfigurationError:
+        value = ""
+    if value:
+        return "en" if value.startswith("en") else "zh"
+    # Without an explicit lang, a document with no CJK text is English.
+    text = source.read_text(encoding="utf-8")
+    return "zh" if re.search(r"[\u3400-\u9fff\uf900-\ufaff]", text) else "en"
 
 
 def _make_temp_output(parent: Path, output_name: str) -> Path:
@@ -296,6 +334,7 @@ def _pandoc_error_detail(result: subprocess.CompletedProcess[str]) -> str:
     lua_error = re.search(r"\.lua:\d+: (.+)", stderr)
     if lua_error:
         return lua_error[1]
+    stderr = "\n".join(line for line in stderr.splitlines() if not line.startswith("HYPODOC-DIAGNOSTIC\t"))
     if stderr and stdout:
         return f"{stderr}\n{stdout}"
     return stderr or stdout or f"pandoc exited with code {result.returncode}"

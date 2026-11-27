@@ -35,7 +35,7 @@ def main(version: Annotated[bool, typer.Option("--version", is_eager=True)] = Fa
 def init_document(
     output: Annotated[Path, typer.Argument(help="New Markdown file; existing files are never overwritten.")],
     template: Annotated[str, typer.Option(help=", ".join(starter.TEMPLATES))] = "document",
-    theme: Annotated[str | None, typer.Option(help="Optional compatible theme.")] = None,
+    theme: Annotated[str | None, typer.Option(help="Optional compatible theme ID or external theme directory.")] = None,
 ) -> None:
     """Create a ready-to-edit source file from an installed template."""
     try:
@@ -49,8 +49,8 @@ def init_document(
 @app.command("themes")
 def list_themes() -> None:
     """List themes and supported document profiles."""
-    for name, profiles in themes_module.THEME_REGISTRY.items():
-        typer.echo(f"{name}: {', '.join(profiles)}")
+    for name in themes_module.THEME_REGISTRY:
+        typer.echo(f"{name}: {themes_module.describe_theme(name)}")
 
 
 @app.command("doctor")

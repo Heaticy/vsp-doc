@@ -223,7 +223,7 @@ Sheet 里相同的说明写一次：给 `note` 加 `#id`，在表格或正文中
 
 ## 速查表多栏
 
-`layout: cheatsheet` 已把正文排紧；需要多栏卡片时用 `cheatsheet-grid`（`columns` 1–6）包住 `cheatsheet-cell`（`type`：`concept` `formula` `workflow` `keypoint` `example` `term` `warning` `note`；`span` 跨列）：
+`layout: cheatsheet` 已把正文排紧；需要多栏卡片时用 `cheatsheet-grid`（`columns` 1–6）包住 `cheatsheet-cell`（`type`：`concept` `formula` `workflow` `keypoint` `example` `term` `warning` `note`）：
 
 ```markdown
 :::: {.cheatsheet-grid columns="3"}

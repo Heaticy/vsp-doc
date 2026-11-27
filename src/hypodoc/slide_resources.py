@@ -39,14 +39,15 @@ def settings(source: Path) -> SlideSettings:
 
 
 def _external_files(directory: Path) -> dict[Path, bytes]:
-    if any(part.is_symlink() for part in (directory, *directory.parents)):
-        raise ValueError(f"Refusing external theme directory symlink: {directory}")
+    # The selected directory may be reached through a symlink; files inside
+    # the snapshot must still be regular files so the export stays portable.
+    directory = directory.resolve()
     if not directory.exists():
         raise ValueError(f"External theme directory does not exist: {directory}")
     if not directory.is_dir():
         raise ValueError(f"External theme path is not a directory: {directory}")
-    if not (directory / "theme.tex").is_file():
-        raise ValueError(f"External theme directory must contain theme.tex: {directory}")
+    if not any((directory / name).is_file() for name in ("theme.tex", "theme.json")):
+        raise ValueError(f"External theme directory must contain theme.tex or theme.json: {directory}")
     files = {}
 
     def collect(folder: Path) -> None:

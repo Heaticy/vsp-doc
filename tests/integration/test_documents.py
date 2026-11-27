@@ -71,7 +71,6 @@ def test_multiple_choice(tmp_path):
     QA.replace('choices="b"', 'choices="a,b"'),
     QA.replace('#b}', '#a}'),
     QA.replace('kind="single-choice"', 'kind="open"'),
-    '::: {.choices}\nBad\n:::',
     '::: {.ref target="missing"}\n:::',
 ])
 def test_invalid_assessments_and_references_preserve_output(tmp_path, body):
@@ -81,6 +80,13 @@ def test_invalid_assessments_and_references_preserve_output(tmp_path, body):
     with pytest.raises(convert.ConversionError):
         convert.convert_markdown(path, output)
     assert output.read_text() == "keep"
+
+
+def test_stray_choices_are_unwrapped_with_diagnostic(tmp_path):
+    path = source(tmp_path, '::: {.choices}\nStrayChoiceText\n:::')
+    result = convert.convert_markdown(path, tmp_path / "out.tex")
+    assert "StrayChoiceText" in (tmp_path / "out.tex").read_text()
+    assert any(d.code == "IGNORED_DIRECTIVE" for d in result.diagnostics)
 
 
 def test_figure_id_path_width_and_typed_reference(tmp_path, repo_root):

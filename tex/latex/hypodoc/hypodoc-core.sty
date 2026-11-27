@@ -143,7 +143,7 @@
       % Measure with plain \ttfamily: the robust \texttt internals
       % (\check@icl lookahead) break inside \sbox.
       \sbox\z@{\ttfamily #1}%
-      \ifdim\wd\z@>0.6\linewidth
+      \ifdim\wd\z@>0.3\linewidth
         \Hypo@BreakableInlineCode{#1}%
       \else
         \HypoInlineCode{\ttfamily #1}%
@@ -170,6 +170,7 @@
 \newcommand{\Hypo@metadata@layout}{standard}
 \csdef{Hypo@metadata@cover_layout}{}
 \csdef{Hypo@metadata@cover_image}{}
+\csdef{Hypo@metadata@cover_label}{}
 \newcommand{\Hypo@answer@mode}{student}
 \newif\ifHypo@showanswers
 \Hypo@showanswersfalse
@@ -188,7 +189,11 @@
   \ifcsvoid{Hypo@metadata@#1}{#3}{#2}%
 }
 
-\newcommand{\HypoRef}[1]{Figure~\ref{#1}}
+\newcommand{\HypoLanguage}{zh}
+\newcommand{\HypoSetLanguage}[1]{\renewcommand{\HypoLanguage}{#1}}
+% \HypoLabel{Chinese}{English}: default labels follow the document language.
+\newcommand{\HypoLabel}[2]{\ifdefstring{\HypoLanguage}{en}{#2}{#1}}
+\newcommand{\HypoRef}[1]{\HypoLabel{图}{Figure}~\ref{#1}}
 \newcounter{HypoNoteReference}
 \newcommand{\HypoTypedRef}[2]{#1~\ref{#2}}
 
@@ -231,7 +236,8 @@
   \begin{figure}[#5]
     \centering
     \IfFileExists{#2}{%
-      \includegraphics[width=#4]{#2}%
+      % Tall images (screenshots, posters) never run off the page.
+      \includegraphics[width=#4,height=0.82\textheight,keepaspectratio]{#2}%
     }{%
       \fbox{%
         \parbox[c][0.28\textheight][c]{0.82\linewidth}{%
@@ -250,4 +256,20 @@
 \newcommand{\HypoFigure}[3]{%
   \HypoFigureEx{#1}{#2}{#3}{0.86\linewidth}{htbp}%
 }
+
+% Declarative side-by-side columns and card/gallery grids. Floats become
+% in-place captioned blocks inside a column so captions and labels still work.
+\newcommand{\Hypo@InlineFloats}{%
+  \renewenvironment{figure}[1][]{\par\def\@captype{figure}\centering}{\par\medskip}%
+  \renewenvironment{table}[1][]{\par\def\@captype{table}\centering}{\par\medskip}%
+}
+\NewDocumentEnvironment{HypoColumns}{}{\par\medskip\noindent\ignorespaces}{\par\medskip}
+\NewDocumentEnvironment{HypoColumn}{m}{%
+  \begin{minipage}[t]{#1\linewidth}\Hypo@InlineFloats\setlength{\parskip}{0.4em}\ignorespaces}{\end{minipage}}
+\newcommand{\HypoColumnSep}{\hfill}
+\NewDocumentEnvironment{HypoGrid}{}{\par\medskip\noindent\ignorespaces}{\par\medskip}
+\NewDocumentEnvironment{HypoGridCell}{m}{%
+  \begin{minipage}[t]{#1\linewidth}\Hypo@InlineFloats\centering\ignorespaces}{\end{minipage}}
+\newcommand{\HypoGridSep}{\hspace{0.03\linewidth}}
+\newcommand{\HypoGridRowBreak}{\par\medskip\noindent}
 \makeatother

@@ -38,6 +38,14 @@
 \HypoKind{summary}{summary}{要点}
 \HypoKind{answer}{answer}{答案}
 \HypoKind{solution}{answer}{解析}
+\providecommand{\HypoLanguage}{zh}
+\ifdefstring{\HypoLanguage}{en}{%
+  \HypoKind{note}{note}{Note}\HypoKind{info}{note}{Info}\HypoKind{checklist}{note}{Checklist}%
+  \HypoKind{rubric}{note}{Rubric}\HypoKind{objective}{objective}{Objective}%
+  \HypoKind{deliverable}{objective}{Deliverable}\HypoKind{tip}{tip}{Tip}\HypoKind{hint}{tip}{Hint}%
+  \HypoKind{warning}{warning}{Warning}\HypoKind{requirement}{warning}{Requirement}%
+  \HypoKind{task}{task}{Task}\HypoKind{question}{task}{Question}\HypoKind{summary}{summary}{Summary}%
+  \HypoKind{answer}{answer}{Answer}\HypoKind{solution}{answer}{Solution}}{}
 
 % Block spacing has two knobs because \addvspace collapses at the top of a
 % frame (\pagetotal=0): a block that opens a frame would touch the title.
@@ -129,6 +137,20 @@
   \ifstrempty{#3}{}{\caption{#3}}\ifstrempty{#1}{}{\label{#1}}%
   \end{figure}}
 \NewDocumentCommand{\HypoRef}{m}{\ref{#1}}
+\providecommand{\HypoTypedRef}[2]{#1~\ref{#2}}
+% Declarative columns and card/gallery grids (shared names with documents).
+\newcommand{\Hypo@InlineFloats}{%
+  \renewenvironment{figure}[1][]{\par\def\@captype{figure}\centering}{\par\smallskip}%
+  \renewenvironment{table}[1][]{\par\def\@captype{table}\centering}{\par\smallskip}}
+\NewDocumentEnvironment{HypoColumns}{}{\par\noindent\ignorespaces}{\par}
+\NewDocumentEnvironment{HypoColumn}{m}{%
+  \begin{minipage}[t]{#1\linewidth}\Hypo@InlineFloats\ignorespaces}{\end{minipage}}
+\newcommand{\HypoColumnSep}{\hfill}
+\NewDocumentEnvironment{HypoGrid}{}{\par\noindent\ignorespaces}{\par}
+\NewDocumentEnvironment{HypoGridCell}{m}{%
+  \begin{minipage}[t]{#1\linewidth}\Hypo@InlineFloats\centering\ignorespaces}{\end{minipage}}
+\newcommand{\HypoGridSep}{\hspace{0.03\linewidth}}
+\newcommand{\HypoGridRowBreak}{\par\smallskip\noindent}
 
 % Page hooks with plain defaults; themes replace them.
 \newcommand{\HypoTitlePage}{\begin{frame}[plain]\titlepage\end{frame}}

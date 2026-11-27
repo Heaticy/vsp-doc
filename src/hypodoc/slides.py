@@ -30,7 +30,10 @@ _OPTION_NAMES = (
 )
 _CONTINUED_TITLE_STYLES = ("subtle", "suffix", "none")
 _HEADING_RE = re.compile(r"^(?P<level>#{1,6})\s+(?P<title>.*?)\s*$")
-_FENCE_RE = re.compile(r"^\s*(```+|~~~+)")
+_FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})(.*)$")
+_DIV_FENCE_RE = re.compile(r"^\s{0,3}(:{3,})\s*(.*)$")
+_TRAILING_ATTRS_RE = re.compile(r"^(?P<title>.*?)(?P<attrs>\s*\{[^{}]*\})?\s*$")
+_CJK_RE = re.compile(r"[\u3400-\u9fff\uf900-\ufaff]")
 
 
 @dataclass(frozen=True)
@@ -81,6 +84,7 @@ class NormalizedSlides(str):
 class _Frame:
     title: str
     lines: list[str]
+    continuation: int = 1
 
 
 @dataclass(frozen=True)
@@ -168,6 +172,34 @@ def _coerce_options(options: SlideOptions | Mapping[str, Any]) -> SlideOptions:
     )
 
 
+def _frame_level(body: str) -> int:
+    """3 when the deck uses ### frames; 2 for a # / ## only outline."""
+
+    fence: str | None = None
+    has_h3 = has_h2 = False
+    for raw_line in body.splitlines():
+        match = _FENCE_RE.match(raw_line)
+        if match and (fence is None or _closes_fence(raw_line, fence)):
+            fence = None if fence is not None else match.group(1)
+            continue
+        if fence is not None:
+            continue
+        heading = _HEADING_RE.match(raw_line.rstrip())
+        if heading:
+            level = len(heading.group("level"))
+            has_h3 = has_h3 or level == 3
+            has_h2 = has_h2 or level == 2
+    return 2 if has_h2 and not has_h3 else 3
+
+
+def _closes_fence(line: str, fence: str) -> bool:
+    stripped = line.strip()
+    return (
+        len(stripped) >= len(fence)
+        and set(stripped) == {fence[0]}
+    )
+
+
 def _parse_body(body: str, options: SlideOptions) -> list[_Frame | _Heading]:
     events: list[_Frame | _Heading] = []
     current_frame: _Frame | None = None
@@ -176,7 +208,10 @@ def _parse_body(body: str, options: SlideOptions) -> list[_Frame | _Heading]:
     title_run_count = 0
     context_changed = False
     pending_new_frame = False
-    in_fence = False
+    fence: str | None = None
+    div_depth = 0
+    frame_level = _frame_level(body)
+    english = not _CJK_RE.search(body)
 
     def finish_current_frame() -> None:
         nonlocal current_frame
@@ -186,24 +221,36 @@ def _parse_body(body: str, options: SlideOptions) -> list[_Frame | _Heading]:
         events.append(current_frame)
         current_frame = None
 
+    def open_continuation() -> None:
+        nonlocal current_frame, title_run_count, pending_new_frame
+        if last_title is None or context_changed:
+            _raise_missing_frame_title(section, frame_level)
+        title_run_count += 1
+        if title_run_count > options.frame_title_inheritance_limit:
+            raise SlidesError(
+                f"Cannot inherit frame title {last_title!r} beyond "
+                f"limit {options.frame_title_inheritance_limit}."
+            )
+        current_frame = _Frame(title=last_title, lines=[], continuation=title_run_count)
+        pending_new_frame = False
+
     for raw_line in body.splitlines():
         line = raw_line.rstrip()
         fence_match = _FENCE_RE.match(line)
+        if fence is not None:
+            if _closes_fence(line, fence):
+                fence = None
+            current_frame.lines.append(line)
+            continue
         if fence_match is not None:
-            if current_frame is None and line.strip():
-                if last_title is None or context_changed:
-                    _raise_missing_frame_title(section)
-                current_frame = _inherit_frame(
-                    last_title, title_run_count, options
-                )
-                title_run_count += 1
-                pending_new_frame = False
-            if current_frame is not None:
-                current_frame.lines.append(line)
-            in_fence = not in_fence
+            if current_frame is None:
+                open_continuation()
+            fence = fence_match.group(1)
+            current_frame.lines.append(line)
             continue
 
-        if not in_fence:
+        div_match = _DIV_FENCE_RE.match(line)
+        if div_match is None and div_depth == 0:
             heading_match = _HEADING_RE.match(line)
             if heading_match is not None:
                 level = len(heading_match.group("level"))
@@ -217,7 +264,7 @@ def _parse_body(body: str, options: SlideOptions) -> list[_Frame | _Heading]:
                     pending_new_frame = False
                     events.append(_Heading(level=1, title=title))
                     continue
-                if level == 2:
+                if level == 2 and frame_level == 3:
                     if section is None and options.strict_structure:
                         raise SlidesError(
                             f"H2 subsection {title!r} requires a preceding H1 section."
@@ -229,7 +276,7 @@ def _parse_body(body: str, options: SlideOptions) -> list[_Frame | _Heading]:
                     pending_new_frame = False
                     events.append(_Heading(level=2, title=title))
                     continue
-                if level == 3:
+                if level == frame_level:
                     finish_current_frame()
                     current_frame = _Frame(title=title, lines=[])
                     last_title = title
@@ -247,50 +294,56 @@ def _parse_body(body: str, options: SlideOptions) -> list[_Frame | _Heading]:
                 pending_new_frame = True
                 continue
 
+        if div_match is not None:
+            rest = div_match.group(2).strip()
+            if rest:
+                div_depth += 1
+            elif div_depth > 0:
+                div_depth -= 1
+
         if not line.strip() and current_frame is None:
             continue
 
         if current_frame is None:
-            if last_title is None or context_changed:
-                _raise_missing_frame_title(section)
-            current_frame = _inherit_frame(last_title, title_run_count, options)
-            title_run_count += 1
-            pending_new_frame = False
+            open_continuation()
 
         current_frame.lines.append(line)
 
     if pending_new_frame and current_frame is None:
-        if last_title is None or context_changed:
-            _raise_missing_frame_title(section)
-        current_frame = _inherit_frame(last_title, title_run_count, options)
+        open_continuation()
 
     finish_current_frame()
+    _apply_continued_titles(events, options, english)
     return events
 
 
-def _inherit_frame(
-    title: str,
-    title_run_count: int,
-    options: SlideOptions,
-) -> _Frame:
-    next_count = title_run_count + 1
-    if next_count > options.frame_title_inheritance_limit:
-        raise SlidesError(
-            f"Cannot inherit frame title {title!r} beyond "
-            f"limit {options.frame_title_inheritance_limit}."
-        )
-    return _Frame(
-        title=_continued_title(title, next_count, options),
-        lines=[],
-    )
+def _apply_continued_titles(events: list[_Frame | _Heading], options: SlideOptions, english: bool) -> None:
+    """Number continued frames against the actual run length: (续 2/3)."""
+
+    runs: list[list[_Frame]] = []
+    for event in events:
+        if not isinstance(event, _Frame):
+            continue
+        if event.continuation > 1 and runs and runs[-1][0].title == event.title:
+            runs[-1].append(event)
+        else:
+            runs.append([event])
+    for run in runs:
+        if len(run) == 1:
+            continue
+        for index, frame in enumerate(run[1:], start=2):
+            frame.title = _continued_title(frame.title, index, len(run), options, english)
 
 
-def _continued_title(title: str, count: int, options: SlideOptions) -> str:
-    if options.continued_title_style == "suffix":
-        return f"{title} {count}/{options.frame_title_inheritance_limit}"
+def _continued_title(title: str, count: int, total: int, options: SlideOptions, english: bool = False) -> str:
+    match = _TRAILING_ATTRS_RE.match(title)
+    base, attrs = match.group("title").rstrip(), match.group("attrs") or ""
     if options.continued_title_style == "none":
         return title
-    return f"{title} (continued {count}/{options.frame_title_inheritance_limit})"
+    if options.continued_title_style == "suffix":
+        return f"{base} {count}/{total}{attrs}"
+    marker = f"(continued {count}/{total})" if english else f"（续 {count}/{total}）"
+    return f"{base} {marker}{attrs}"
 
 
 def _validate_frame(frame: _Frame) -> None:
@@ -298,11 +351,20 @@ def _validate_frame(frame: _Frame) -> None:
         raise SlidesError(f"Empty frame {frame.title!r} is not allowed.")
 
 
-def _raise_missing_frame_title(section: str | None) -> None:
+def _raise_missing_frame_title(section: str | None, frame_level: int = 3) -> None:
+    marker = "#" * frame_level
     if section is None:
-        raise SlidesError("Missing non-inferable frame title before frame content.")
+        raise SlidesError(
+            "Missing non-inferable frame title before frame content. "
+            f"每页幻灯片需要一个 `{marker} 页标题`；请在正文前加上页标题。"
+        )
+    hint = (
+        f"正文不能直接写在 `#`/`##` 章节标题下；请在 `{section}` 之后加一行 `### 页标题`。"
+        if frame_level == 3 else
+        f"请在 `{section}` 之后加一行 `## 页标题` 再写正文。"
+    )
     raise SlidesError(
-        f"Missing non-inferable frame title after section {section!r} context change."
+        f"Missing non-inferable frame title after section {section!r} context change. {hint}"
     )
 
 

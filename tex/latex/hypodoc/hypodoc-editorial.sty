@@ -128,6 +128,9 @@
 \AtBeginDocument{%
   \@ifundefined{chapter}{%
     \ifdefstring{\Hypo@metadata@layout}{cheatsheet}{}{%
+    % Sheets and handouts own their margins (18mm / 19mm); do not override.
+    \ifdefstring{\Hypo@metadata@layout}{sheet}{}{%
+    \ifdefstring{\Hypo@metadata@layout}{handout}{}{%
       \newgeometry{left=26mm,right=26mm,top=24mm,bottom=25mm,headheight=28pt,headsep=6mm}%
       \setlength{\parindent}{0pt}%
       \setlength{\parskip}{0.4em plus 0.1em minus 0.1em}%
@@ -140,7 +143,7 @@
       \fancyhead[R]{}%
       \fancyhead[L]{\parbox[b]{\textwidth}{\HypoRunningFont\raggedright%
         \HypoIfMetadataTF{short_title}{\HypoMetadata{short_title}}{\HypoMetadata{title}}}}%
-    }%
+    }}}%
   }{}%
 }
 
@@ -165,7 +168,8 @@
         \fill[HypoAccent!38!white] ([xshift=-42mm,yshift=32mm]current page.south east) rectangle ([xshift=-25mm,yshift=98mm]current page.south east);
       }%
     \end{tikzpicture}%
-    {\HypoTitleFont\small\color{HypoAccent}\ifstrequal{#1}{notes}{COURSE NOTES\quad /\quad 课程笔记}{DOCUMENT\quad /\quad 技术文档}\par}
+    % The eyebrow label comes from frontmatter (cover_label, else course).
+    {\HypoTitleFont\small\color{HypoAccent}\HypoIfMetadataTF{cover_label}{\HypoMetadata{cover_label}}{\HypoMetadata{course}}\par}
     \vspace*{24mm}
     {\HypoCoverTitleFont\bfseries\fontsize{30}{41}\selectfont\color{HypoInk}\HypoMetadata{title}\par}
     \HypoIfMetadataTF{subtitle}{\vspace{7mm}{\large\color{HypoMuted}\HypoMetadata{subtitle}\par}}{}%

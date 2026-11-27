@@ -1,49 +1,12 @@
 -- Pandoc Lua filter for HypoDoc Markdown directives.
 
-local supported = {
-  note = true,
-  tip = true,
-  warning = true,
-  summary = true,
-  question = true,
-  hint = true,
-  answer = true,
-  solution = true,
-  qa = true,
-  objective = true,
-  info = true,
-  task = true,
-  requirement = true,
-  deliverable = true,
-  checklist = true,
-  rubric = true,
-  ["cheatsheet-grid"] = true,
-  ["cheatsheet-cell"] = true,
-  figure = true,
-  ref = true,
-  table = true,
-}
+local root = PANDOC_SCRIPT_FILE:match("^(.*[/\\])") or ""
+local common = dofile(root .. "common.lua")
+HypoCommon = common
 
-local environments = {
-  note = "HypoNote",
-  tip = "HypoTip",
-  warning = "HypoWarning",
-  summary = "HypoSummary",
-  question = "HypoQuestion",
-  hint = "HypoHint",
-  answer = "HypoAnswer",
-  solution = "HypoSolution",
-  qa = "HypoQA",
-  objective = "HypoObjective",
-  info = "HypoInfo",
-  task = "HypoTask",
-  requirement = "HypoRequirement",
-  deliverable = "HypoDeliverable",
-  checklist = "HypoChecklist",
-  rubric = "HypoRubric",
-}
-
-local supported_list = "note, tip, warning, summary, question, hint, answer, solution, qa, objective, info, task, requirement, deliverable, checklist, rubric, cheatsheet-grid, cheatsheet-cell, figure, ref, table"
+local function warn(code, message)
+  common.diagnostic(code, message)
+end
 
 local function first_class(div)
   if div.classes and #div.classes > 0 then
@@ -80,13 +43,7 @@ local function directive_for_div(div)
   if has_class(div, "table") then
     return "table"
   end
-  return first_class(div)
-end
-
-local function unsupported_directive(name)
-  error(
-    "unsupported directive '" .. name .. "'. Supported directives: " .. supported_list
-  )
+  return common.canonical(first_class(div))
 end
 
 local function attr(div, name)
@@ -197,11 +154,8 @@ local function normalize_figure_width(value)
     end
   end
 
-  error(
-    "invalid figure width '"
-      .. value
-      .. "'. Use a number such as width=\"0.92\" or a safe TeX dimension."
-  )
+  warn("IGNORED_ATTRIBUTE", "Ignored invalid figure width '" .. value .. "'; using the default width.")
+  return "0.86\\linewidth"
 end
 
 local function normalize_figure_placement(value)
@@ -243,11 +197,8 @@ local function normalize_figure_placement(value)
     return value
   end
 
-  error(
-    "invalid figure placement '"
-      .. value
-      .. "'. Use placement=\"H\" for fixed figures or omit it for htbp."
-  )
+  warn("IGNORED_ATTRIBUTE", "Ignored invalid figure placement '" .. value .. "'; using htbp.")
+  return "htbp"
 end
 
 local function content_latex(content)
@@ -324,7 +275,8 @@ local function parse_table_yaml(text)
     "markdown+yaml_metadata_block"
   )
   if not ok then
-    error("invalid .table yaml config: " .. tostring(parsed))
+    warn("IGNORED_ATTRIBUTE", "Ignored invalid .table yaml config: " .. tostring(parsed))
+    return {}
   end
   return parsed.meta or {}
 end
@@ -357,7 +309,8 @@ local function parse_bool(value, default)
     return false
   end
 
-  error("invalid .table boolean value '" .. tostring(value) .. "'")
+  warn("IGNORED_ATTRIBUTE", "Ignored invalid .table boolean value '" .. tostring(value) .. "'.")
+  return default
 end
 
 local function bool_string(value)
@@ -370,11 +323,8 @@ local function normalize_label(value)
     return ""
   end
   if not value:match("^[%w%-%._:/]+$") then
-    error(
-      "invalid table label '"
-        .. value
-        .. "'. Use letters, numbers, '-', '_', '.', ':', or '/'."
-    )
+    warn("IGNORED_ATTRIBUTE", "Ignored invalid label '" .. value .. "'. Use letters, numbers, '-', '_', '.', ':', or '/'.")
+    return ""
   end
   return value
 end
@@ -404,11 +354,8 @@ local function normalize_pattern(value)
     return value
   end
 
-  error(
-    "invalid table type '"
-      .. value
-      .. "'. Supported table types: comparison, checklist, rubric, cheatsheet, compact, long."
-  )
+  warn("IGNORED_ATTRIBUTE", "Ignored unsupported table type '" .. value .. "'. Supported table types: comparison, checklist, rubric, cheatsheet, compact, long.")
+  return "default"
 end
 
 local function normalize_density(value, pattern)
@@ -440,11 +387,8 @@ local function normalize_density(value, pattern)
     return value
   end
 
-  error(
-    "invalid table density '"
-      .. value
-      .. "'. Supported densities: compact, normal, comfortable."
-  )
+  warn("IGNORED_ATTRIBUTE", "Ignored unsupported table density '" .. value .. "'. Supported densities: compact, normal, comfortable.")
+  return "normal"
 end
 
 local function normalize_table_width(value)
@@ -478,11 +422,8 @@ local function normalize_table_width(value)
     end
   end
 
-  error(
-    "invalid table width '"
-      .. value
-      .. "'. Use a number such as width=\"0.92\" or a safe TeX line width."
-  )
+  warn("IGNORED_ATTRIBUTE", "Ignored invalid table width '" .. value .. "'; using the full line width.")
+  return "\\linewidth"
 end
 
 local function normalize_column_width(value, fallback)
@@ -510,11 +451,8 @@ local function normalize_column_width(value, fallback)
     end
   end
 
-  error(
-    "invalid table column width '"
-      .. value
-      .. "'. Use a number such as width: 0.25 or a safe \\linewidth fraction."
-  )
+  warn("IGNORED_ATTRIBUTE", "Ignored invalid table column width '" .. value .. "'.")
+  return fallback
 end
 
 local function normalize_weight(value)
@@ -525,7 +463,8 @@ local function normalize_weight(value)
   if value:match("^%d*%.?%d+$") then
     return value
   end
-  error("invalid table column weight '" .. value .. "'. Use a positive number.")
+  warn("IGNORED_ATTRIBUTE", "Ignored invalid table column weight '" .. value .. "'.")
+  return "1"
 end
 
 local function normalize_align(value, fallback)
@@ -549,11 +488,8 @@ local function normalize_align(value, fallback)
     return normalized
   end
 
-  error(
-    "invalid table column alignment '"
-      .. value
-      .. "'. Supported alignments: left, center, right."
-  )
+  warn("IGNORED_ATTRIBUTE", "Ignored invalid table column alignment '" .. value .. "'.")
+  return fallback or "left"
 end
 
 local function pandoc_align(value)
@@ -681,12 +617,16 @@ local function table_config(div, yaml_config)
   return config
 end
 
-local function consume_table_yaml(content)
+local function consume_table_yaml(content, div)
   local rest = {}
   local yaml_config = nil
   local start = 1
 
-  if yaml_code_block(content[1]) then
+  local stored = div and div.attributes["_hypo_yaml"]
+  if stored ~= nil then
+    yaml_config = read_yaml_table_config(parse_table_yaml(stored))
+    div.attributes["_hypo_yaml"] = nil
+  elseif yaml_code_block(content[1]) then
     yaml_config = read_yaml_table_config(parse_table_yaml(content[1].text))
     start = 2
   end
@@ -953,6 +893,11 @@ local function render_tblr_table(config, columns, head_rows, body_rows)
     end
     lines[#lines + 1] = "\\begingroup\\small"
     lines[#lines + 1] = "\\begin{longtblr}[" .. table.concat(outer, ",") .. "]{"
+  elseif config.inline then
+    lines[#lines + 1] = "\\par\\smallskip\\noindent\\begingroup\\centering"
+    if config.caption ~= "" then
+      lines[#lines + 1] = "{\\small\\bfseries " .. config.caption .. "\\par}"
+    end
   else
     lines[#lines + 1] = "\\begin{table}[htbp]"
     lines[#lines + 1] = "\\centering"
@@ -961,7 +906,7 @@ local function render_tblr_table(config, columns, head_rows, body_rows)
     lines[#lines + 1] = "\\scriptsize"
   end
   if not config.flow then
-    add_float_caption(lines, config)
+    if not config.inline then add_float_caption(lines, config) end
     lines[#lines + 1] = "\\begin{tblr}{"
   end
   lines[#lines + 1] = table.concat(options, ",")
@@ -980,6 +925,9 @@ local function render_tblr_table(config, columns, head_rows, body_rows)
   end
   if config.flow then
     lines[#lines + 1] = "\\end{longtblr}\\endgroup"
+  elseif config.inline then
+    lines[#lines + 1] = "\\end{tblr}"
+    lines[#lines + 1] = "\\par\\endgroup\\smallskip"
   else
     lines[#lines + 1] = "\\end{tblr}"
     lines[#lines + 1] = "\\end{table}"
@@ -1036,8 +984,9 @@ local function render_long_table(config, columns, head_rows, body_rows)
   else
     lines[#lines + 1] = "\\endfirsthead"
     lines[#lines + 1] = "\\endhead"
-    for _, row in ipairs(header) do
-      body[#body + 1] = row
+    -- Without a header the first Markdown row is ordinary data: keep it first.
+    for index = #header, 1, -1 do
+      table.insert(body, 1, header[index])
     end
   end
   lines[#lines + 1] = "\\bottomrule"
@@ -1056,7 +1005,7 @@ local function render_long_table(config, columns, head_rows, body_rows)
 end
 
 local function render_controlled_table(div)
-  local content, yaml_config = consume_table_yaml(div.content)
+  local content, yaml_config = consume_table_yaml(div.content, div)
   local table_block = controlled_table_from_content(content)
   local config = table_config(div, yaml_config)
   config.flow, config.numeric_mono = sheet_layout, sheet_layout
@@ -1101,11 +1050,8 @@ local function normalize_question_style(value)
     return value
   end
 
-  error(
-    "invalid question style '"
-      .. value
-      .. "'. Supported question styles: plain, outline, card."
-  )
+  warn("IGNORED_ATTRIBUTE", "Ignored unsupported question style '" .. value .. "'. Supported question styles: plain, outline, card.")
+  return ""
 end
 
 local function optional_args_text(values)
@@ -1134,21 +1080,6 @@ local function optional_args_text(values)
   return text
 end
 
-local function validate_directive_attributes(name, div, allowed)
-  for key, value in pairs(div.attributes or {}) do
-    if not allowed[key] then
-      error(
-        name
-          .. " directive has unsupported attribute '"
-          .. key
-          .. "' with value '"
-          .. tostring(value)
-          .. "'."
-      )
-    end
-  end
-end
-
 local function option_value(div, name, default)
   local value = trim(attr(div, name))
   if value == "" then
@@ -1162,40 +1093,13 @@ local function normalize_positive_integer_option(directive, name, value, default
   if value == "" then
     return default
   end
-
-  if not value:match("^%d+$") then
-    error(
-      "invalid "
-        .. directive
-        .. " "
-        .. name
-        .. " '"
-        .. value
-        .. "': "
-        .. name
-        .. " must be a positive integer"
-        .. (max_value ~= nil and " in range 1.." .. tostring(max_value) or "")
-        .. "."
-    )
-  end
-
-  local number = tonumber(value)
+  local number = value:match("^%d+$") and tonumber(value) or nil
   if number == nil or number < 1 or (max_value ~= nil and number > max_value) then
-    error(
-      "invalid "
-        .. directive
-        .. " "
-        .. name
-        .. " '"
-        .. value
-        .. "': "
-        .. name
-        .. " must be a positive integer"
-        .. (max_value ~= nil and " in range 1.." .. tostring(max_value) or "")
-        .. "."
-    )
+    warn("IGNORED_ATTRIBUTE", "Ignored invalid " .. directive .. " " .. name .. " '" .. value
+      .. "': " .. name .. " must be a positive integer"
+      .. (max_value ~= nil and " in range 1.." .. tostring(max_value) or "") .. ".")
+    return default
   end
-
   return tostring(number)
 end
 
@@ -1207,15 +1111,8 @@ local function normalize_choice_option(directive, name, value, default, allowed)
   if allowed[value] then
     return value
   end
-  error(
-    "invalid "
-      .. directive
-      .. " "
-      .. name
-      .. " '"
-      .. value
-      .. "'."
-  )
+  warn("IGNORED_ATTRIBUTE", "Ignored invalid " .. directive .. " " .. name .. " '" .. value .. "'.")
+  return default
 end
 
 local function normalize_boolean_option(directive, name, value, default)
@@ -1226,128 +1123,35 @@ local function normalize_boolean_option(directive, name, value, default)
   if value == "true" or value == "false" then
     return value
   end
-  error(
-    "invalid "
-      .. directive
-      .. " "
-      .. name
-      .. " '"
-      .. value
-      .. "': "
-      .. name
-      .. " must be true or false."
-  )
+  warn("IGNORED_ATTRIBUTE", "Ignored invalid " .. directive .. " " .. name .. " '" .. value
+    .. "': " .. name .. " must be true or false.")
+  return default
 end
 
 local cheatsheet_cell_types = {
-  concept = true,
-  formula = true,
-  workflow = true,
-  keypoint = true,
-  example = true,
-  term = true,
-  warning = true,
-  note = true,
+  concept = true, formula = true, workflow = true, keypoint = true,
+  example = true, term = true, warning = true, note = true,
 }
 
-local cheatsheet_cell_priorities = {
-  normal = true,
-  medium = true,
-  high = true,
-}
-
-local function normalize_cheatsheet_cell_key_option(name, value, default, allowed)
-  local raw = trim(value)
-  if raw == "" then
-    return default
-  end
-
-  local normalized = raw:lower()
-  if allowed[normalized] then
-    return normalized
-  end
-
-  error(
-    "invalid cheatsheet-cell "
-      .. name
-      .. " '"
-      .. raw
-      .. "': unsupported value."
-  )
-end
+local cheatsheet_cell_priorities = { normal = true, medium = true, high = true }
 
 local function render_cheatsheet_cell(div)
-  validate_directive_attributes("cheatsheet-cell", div, {
-    type = true,
-    title = true,
-    priority = true,
-    span = true,
-    keep = true,
-  })
-
-  local cell_type = normalize_cheatsheet_cell_key_option(
-    "type",
-    attr(div, "type"),
-    "concept",
-    cheatsheet_cell_types
-  )
+  common.filter_attributes(div, "cheatsheet-cell")
+  local cell_type = normalize_choice_option("cheatsheet-cell", "type", attr(div, "type"), "concept", cheatsheet_cell_types)
   local title = latex_escape(option_value(div, "title", ""))
-  local priority = normalize_cheatsheet_cell_key_option(
-    "priority",
-    attr(div, "priority"),
-    "normal",
-    cheatsheet_cell_priorities
-  )
-  local span = normalize_positive_integer_option(
-    "cheatsheet-cell",
-    "span",
-    attr(div, "span"),
-    "1",
-    6
-  )
-  local keep = normalize_boolean_option(
-    "cheatsheet-cell",
-    "keep",
-    attr(div, "keep"),
-    "false"
-  )
-  local options = "type="
-    .. cell_type
-    .. ",title={"
-    .. title
-    .. "},priority="
-    .. priority
-    .. ",span="
-    .. span
-    .. ",keep="
-    .. keep
-
+  local priority = normalize_choice_option("cheatsheet-cell", "priority", attr(div, "priority"), "normal", cheatsheet_cell_priorities)
+  local keep = normalize_boolean_option("cheatsheet-cell", "keep", attr(div, "keep"), "false")
+  local options = "type=" .. cell_type .. ",title={" .. title .. "},priority=" .. priority .. ",keep=" .. keep
   return raw_block(
-    "\\begin{HypoCheatsheetCell}["
-      .. options
-      .. "]\n"
-      .. content_latex(div.content)
-      .. "\n\\end{HypoCheatsheetCell}"
+    "\\begin{HypoCheatsheetCell}[" .. options .. "]\n" .. content_latex(div.content) .. "\n\\end{HypoCheatsheetCell}"
   )
 end
 
 local function render_cheatsheet_grid(div)
-  validate_directive_attributes("cheatsheet-grid", div, {
-    columns = true,
-    gap = true,
-  })
-
-  local columns = normalize_positive_integer_option(
-    "cheatsheet-grid",
-    "columns",
-    attr(div, "columns"),
-    "2",
-    6
-  )
+  common.filter_attributes(div, "cheatsheet-grid")
+  local columns = normalize_positive_integer_option("cheatsheet-grid", "columns", attr(div, "columns"), "2", 6)
   local gap = normalize_choice_option("cheatsheet-grid", "gap", attr(div, "gap"), "normal", {
-    compact = true,
-    normal = true,
-    relaxed = true,
+    compact = true, normal = true, relaxed = true,
   })
   local content = pandoc.List()
   for _, block in ipairs(div.content) do
@@ -1357,54 +1161,173 @@ local function render_cheatsheet_grid(div)
       content:insert(block)
     end
   end
-
   return raw_block(
-    "\\begin{HypoCheatsheetGrid}[columns="
-      .. columns
-      .. ",gap="
-      .. gap
-      .. "]\n"
-      .. content_latex(content)
-      .. "\n\\end{HypoCheatsheetGrid}"
+    "\\begin{HypoCheatsheetGrid}[columns=" .. columns .. ",gap=" .. gap .. "]\n"
+      .. content_latex(content) .. "\n\\end{HypoCheatsheetGrid}"
   )
 end
 
-local function manual_heading_prefix(value)
+-- Width of a column in a .cols layout as a fraction of the line width.
+local function column_fraction(value)
+  value = trim(value)
+  if value == "" then return nil end
+  local percent = value:match("^(%d*%.?%d+)%%$")
+  if percent then return tonumber(percent) / 100 end
+  local number = value:match("^(%d*%.?%d+)$")
+  if number then
+    number = tonumber(number)
+    return number > 1 and number / 100 or number
+  end
+  warn("IGNORED_ATTRIBUTE", "Ignored invalid column width '" .. value .. "'; use e.g. width=\"40%\".")
+  return nil
+end
+
+local function render_columns(div)
+  common.filter_attributes(div, "cols")
+  local columns, free, used = {}, 0, 0
+  local leading = pandoc.List()
+  for _, block in ipairs(div.content) do
+    if block.t == "Div" and directive_for_div(block) == "col" then
+      common.filter_attributes(block, "col")
+      local fraction = column_fraction(attr(block, "width"))
+      columns[#columns + 1] = { block = block, fraction = fraction }
+      if fraction then used = used + fraction else free = free + 1 end
+    elseif #columns == 0 then
+      leading:insert(block)
+    else
+      columns[#columns].block.content:insert(block)
+    end
+  end
+  if #columns == 0 then
+    -- No explicit .col children: every top-level block becomes a column.
+    for _, block in ipairs(leading) do
+      columns[#columns + 1] = { block = pandoc.Div({ block }), fraction = nil }
+      free = free + 1
+    end
+    leading = pandoc.List()
+  end
+  local gap = 0.04
+  local available = math.max(0.1, 1 - gap * (#columns - 1) - used)
+  local lines = {}
+  for _, column in ipairs(columns) do
+    local fraction = column.fraction or (free > 0 and available / free or 0.3)
+    lines[#lines + 1] = "\\begin{HypoColumn}{" .. format_fraction(math.max(0.05, fraction - 0.0005)) .. "}%\n"
+      .. content_latex(column.block.content) .. "%\n\\end{HypoColumn}%"
+  end
+  local result = pandoc.List(leading)
+  result:insert(raw_block("\\begin{HypoColumns}%\n" .. table.concat(lines, "\n\\HypoColumnSep%\n") .. "\n\\end{HypoColumns}"))
+  return result
+end
+
+local function render_grid(div)
+  common.filter_attributes(div, "grid")
+  local columns = tonumber(normalize_positive_integer_option("grid", "columns", attr(div, "columns"), "2", 6))
+  local cells = {}
+  for _, block in ipairs(div.content) do
+    if block.t == "Div" then
+      cells[#cells + 1] = block.content
+    elseif block.t == "BulletList" or block.t == "OrderedList" then
+      for _, item in ipairs(block.content) do cells[#cells + 1] = item end
+    elseif block.t == "Para" and #block.content > 0 then
+      -- A paragraph of images (gallery) contributes one cell per image.
+      local only_images = true
+      for _, inline in ipairs(block.content) do
+        if inline.t ~= "Image" and inline.t ~= "Space" and inline.t ~= "SoftBreak" then only_images = false end
+      end
+      if only_images then
+        for _, inline in ipairs(block.content) do
+          if inline.t == "Image" then cells[#cells + 1] = { pandoc.Plain({ inline }) } end
+        end
+      else
+        cells[#cells + 1] = { block }
+      end
+    else
+      cells[#cells + 1] = { block }
+    end
+  end
+  local width = format_fraction((1 - 0.03 * (columns - 1)) / columns - 0.0005)
+  local lines = {}
+  for index, cell in ipairs(cells) do
+    lines[#lines + 1] = "\\begin{HypoGridCell}{" .. width .. "}%\n" .. content_latex(cell) .. "%\n\\end{HypoGridCell}%"
+    if index % columns == 0 and index < #cells then
+      lines[#lines + 1] = "\\HypoGridRowBreak"
+    elseif index < #cells then
+      lines[#lines + 1] = "\\HypoGridSep%"
+    end
+  end
+  return raw_block("\\begin{HypoGrid}%\n" .. table.concat(lines, "\n") .. "\n\\end{HypoGrid}")
+end
+
+-- Manual heading numbers: "1.", "1.2", "1)", "(1)", "一、", "第一章", "A.".
+-- Lua patterns are byte-based, so CJK numerals are matched as whole UTF-8
+-- sequences rather than through a byte class.
+local cjk_digits = { "一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "百", "千", "零", "〇", "两" }
+local cjk_suffix = { "、", "．", "." }
+local cjk_units = { "章", "节", "篇", "部", "讲", "课" }
+
+local function strip_cjk_number(value)
+  local position, matched = 1, false
+  while position <= #value do
+    local advanced = false
+    for _, digit in ipairs(cjk_digits) do
+      if value:sub(position, position + #digit - 1) == digit then
+        position = position + #digit
+        advanced, matched = true, true
+        break
+      end
+    end
+    if not advanced then break end
+  end
+  if not matched then return nil end
+  return value:sub(position)
+end
+
+local function starts_with_any(value, options)
+  for _, option in ipairs(options) do
+    if value:sub(1, #option) == option then return true end
+  end
+  return false
+end
+
+local function manual_heading_prefix(value, next_word)
   value = tostring(value or "")
-  if value:match("^%d+[%.)、．]$") then
+  -- "1." / "1)" followed by a word, or "1、标题".
+  if value:match("^%d+[%.)]$") then return next_word ~= nil end
+  if value:match("^%d+、") then return true end
+  -- Nested section numbers such as "1.2" / "2.3.1" only when followed by a
+  -- separate word; versions ("1.0.0", "2.0") and decimals ("3.14") stay.
+  if value:match("^%d+%.%d+[%.%d]*%.?$") then
+    if next_word == nil then return false end
+    local parts = {}
+    for part in value:gsub("%.$", ""):gmatch("%d+") do parts[#parts + 1] = part end
+    if #parts > 3 then return false end
+    for index = 2, #parts do
+      local part = parts[index]
+      if #part > 1 or part == "0" then return false end
+    end
     return true
   end
-  if value:match("^%d+%.%d+[%.%d]*[%.、．]?$") then
-    return true
+  if value:match("^%(%d+%)$") then return next_word ~= nil end
+  local rest = strip_cjk_number(value)
+  if rest ~= nil and starts_with_any(rest, cjk_suffix) then return true end
+  if value:sub(1, 3) == "第" then
+    local after = strip_cjk_number(value:sub(4)) or value:sub(4):match("^%d+(.*)$")
+    if after ~= nil and starts_with_any(after, cjk_units) then return true end
   end
-  if value:match("^%(%d+%)$") then
-    return true
-  end
-  if value:match("^%d+%)$") then
-    return true
-  end
-  if value:match("^[A-Za-z][%.)]$") then
-    return true
-  end
-  if value:match("^[一二三四五六七八九十百千]+[、．.]$") then
-    return true
-  end
-  if value:match("^第[一二三四五六七八九十百千]+[章节篇部]$") then
-    return true
-  end
-  if value:match("^%([一二三四五六七八九十百千]+%)$") then
-    return true
-  end
+  local paren = value:match("^（(.-)）") or value:match("^%((.-)%)")
+  if paren and paren ~= "" and strip_cjk_number(paren) == "" then return true end
   return false
 end
 
 local function heading_starts_with_manual_number(header)
   local content = header.content or {}
-  for _, inline in ipairs(content) do
+  for index, inline in ipairs(content) do
     if inline.t == "Space" or inline.t == "SoftBreak" or inline.t == "LineBreak" then
       -- skip leading whitespace
     elseif inline.t == "Str" then
-      return manual_heading_prefix(inline.text)
+      local following = content[index + 1]
+      local separated = following ~= nil and (following.t == "Space") and content[index + 2] or nil
+      return manual_heading_prefix(inline.text, separated)
     else
       return false
     end
@@ -1417,42 +1340,54 @@ local function environment_blocks(name, content, optional_args)
   if name == "HypoAnswer" then
     latex = normalize_answer_hyphens(latex)
   end
-
   local begin_environment = "\\begin{" .. name .. "}"
   begin_environment = begin_environment .. optional_args_text(optional_args)
-
-  return raw_block(
-    begin_environment .. "\n" .. latex .. "\n\\end{" .. name .. "}"
-  )
+  return raw_block(begin_environment .. "\n" .. latex .. "\n\\end{" .. name .. "}")
 end
+
+-- Set by the Pandoc pass: false when headings are not auto-numbered, in
+-- which case hand-written numbers are the author's numbering and are kept.
+HypoAutoNumbering = true
 
 function Header(header)
   local manual_number = has_attribute_class(header, "manual-number")
   local unnumbered = has_attribute_class(header, "unnumbered")
-  local suspicious_manual_number = heading_starts_with_manual_number(header)
-
-  if suspicious_manual_number and not manual_number and not unnumbered then
-    error(
-      "heading appears to contain a manual number but is not marked: '"
-        .. pandoc.utils.stringify(header.content)
-        .. "'. Remove the manual number for automatic numbering, or add "
-        .. "{.manual-number} to keep it, or {.unnumbered} for an unnumbered heading."
-    )
-  end
-
-  if manual_number or unnumbered then
+  if manual_number then
     table.insert(header.classes, "unnumbered")
+  elseif not unnumbered and HypoAutoNumbering and heading_starts_with_manual_number(header) then
+    warn("MANUAL_HEADING_NUMBER",
+      "Heading '" .. pandoc.utils.stringify(header.content)
+        .. "' already starts with a number and will be numbered twice. Remove the number, "
+        .. "or add {.manual-number} / {.unnumbered}, or set number_headings: false.")
   end
-
-  header.identifier = ""
   return header
 end
 
 function CodeBlock(block)
-  if yaml_table_config_candidate(block) then
-    return block
-  end
   return raw_code_block_environment(block)
+end
+
+local function render_figure(div)
+  common.filter_attributes(div, "figure")
+  local source = attr(div, "src")
+  if source == "" or source:find("[\\{}%%#%c]") or source:match("^/")
+    or source:match("^[%a][%w+.-]*:") then
+    error("figure src must be a plain relative resource path")
+  end
+  for segment in source:gmatch("[^/]+") do
+    if segment == "." or segment == ".." then error("figure src must stay inside resource roots") end
+  end
+  return raw_block(
+    "\\HypoFigureEx{"
+      .. normalize_label(div.identifier ~= "" and div.identifier or attr(div, "label"))
+      .. "}{\\detokenize{" .. source .. "}}{"
+      .. latex_escape(attr(div, "caption"))
+      .. "}{"
+      .. normalize_figure_width(attr(div, "width"))
+      .. "}{"
+      .. normalize_figure_placement(attr(div, "placement"))
+      .. "}"
+  )
 end
 
 function Div(div)
@@ -1461,14 +1396,19 @@ function Div(div)
     return div
   end
 
-  if not supported[directive] then
-    unsupported_directive(directive)
+  local spec = common.spec(directive)
+  if spec == nil then
+    return common.unwrap(div, directive)
+  end
+  if spec.passthrough then
+    return div
   end
 
-  local environment = environments[directive]
+  local environment = spec.environment
   if environment ~= nil then
+    common.filter_attributes(div, directive)
     if directive == "question" then
-      local label = normalize_label(attr(div, "label"))
+      local label = normalize_label(div.identifier ~= "" and div.identifier or attr(div, "label"))
       local title = latex_escape(attr(div, "title"))
       local numbered = lower_trim(attr(div, "numbered"))
       local style = normalize_question_style(attr(div, "style"))
@@ -1477,13 +1417,7 @@ function Div(div)
       end
       return environment_blocks(environment, div.content, { label, title, numbered, style })
     end
-    if directive == "qa" then
-      return environment_blocks(environment, div.content, {
-        latex_escape(attr(div, "title")),
-        normalize_question_style(attr(div, "style")),
-      })
-    end
-    if directive == "hint" or directive == "answer" or directive == "solution" then
+    if directive == "qa" or directive == "hint" or directive == "answer" or directive == "solution" then
       return environment_blocks(environment, div.content, {
         latex_escape(attr(div, "title")),
         normalize_question_style(attr(div, "style")),
@@ -1493,45 +1427,34 @@ function Div(div)
   end
 
   if directive == "table" then
+    common.filter_attributes(div, "table")
     return render_controlled_table(div)
   end
-
   if directive == "cheatsheet-grid" then
     return render_cheatsheet_grid(div)
   end
-
   if directive == "cheatsheet-cell" then
     return render_cheatsheet_cell(div)
   end
-
-  if directive == "figure" then
-    local source = attr(div, "src")
-    if source == "" or source:find("[\\{}%%#%c]") or source:match("^/")
-      or source:match("^[%a][%w+.-]*:") then
-      error("figure src must be a plain relative resource path")
-    end
-    for segment in source:gmatch("[^/]+") do
-      if segment == "." or segment == ".." then error("figure src must stay inside resource roots") end
-    end
-    return raw_block(
-      "\\HypoFigureEx{"
-        .. normalize_label(div.identifier ~= "" and div.identifier or attr(div, "label"))
-        .. "}{"
-        .. "\\detokenize{" .. source .. "}"
-        .. "}{"
-        .. latex_escape(attr(div, "caption"))
-        .. "}{"
-        .. normalize_figure_width(attr(div, "width"))
-        .. "}{"
-        .. normalize_figure_placement(attr(div, "placement"))
-        .. "}"
-    )
+  if directive == "cols" then
+    return render_columns(div)
   end
-
+  if directive == "col" then
+    common.filter_attributes(div, "col")
+    return div.content
+  end
+  if directive == "grid" then
+    return render_grid(div)
+  end
+  if directive == "figure" then
+    return render_figure(div)
+  end
   if directive == "ref" then
     return raw_block("\\HypoRef{" .. latex_escape(attr(div, "target")) .. "}")
   end
-
+  if directive == "choices" or directive == "choice" then
+    return div.content
+  end
   return div
 end
 
@@ -1563,19 +1486,47 @@ function Meta(meta)
   return meta
 end
 
+-- Only a yaml code block that opens a .table div configures that table;
+-- every other ```yaml block is ordinary code.
+local function protect_table_yaml(doc)
+  return doc:walk({ traverse = "topdown", Div = function(div)
+    if directive_for_div(div) == "table" and yaml_code_block(div.content[1]) then
+      div.attributes["_hypo_yaml"] = div.content[1].text
+      div.content:remove(1)
+      return div
+    end
+  end })
+end
+
+function HypoPrepare(doc)
+  sheet_layout = pandoc.utils.stringify(doc.meta.layout or "") == "sheet"
+  local numbered = doc.meta.number_headings
+  local auto = doc.meta.hypo_auto_numbering
+  if auto ~= nil then
+    HypoAutoNumbering = pandoc.utils.stringify(auto) ~= "false"
+  elseif numbered == false then
+    HypoAutoNumbering = false
+  end
+  doc = protect_table_yaml(doc)
+  if pandoc.utils.stringify(doc.meta.hypo_slides or "") == "true" then return doc end
+  local layout = pandoc.utils.stringify(doc.meta.layout or "")
+  -- Ordinary Markdown tables share the themed tabularray path: wrapped
+  -- cells, page breaks (longtblr) and, in multi-column cheatsheets, an
+  -- in-place tblr because floats and longtables cannot live in multicols.
+  return doc:walk({traverse = "topdown", Div = function(div)
+    if directive_for_div(div) == "table" then return div, false end
+  end, Table = function(tbl)
+    local config = table_config(pandoc.Div({}), nil)
+    config.flow, config.numeric_mono = layout ~= "cheatsheet", sheet_layout
+    config.inline = layout == "cheatsheet"
+    if config.inline then config.type, config.striped = "cheatsheet", true end
+    config.caption = latex_escape(pandoc.utils.stringify(tbl.caption.long))
+    local head, body = collect_rows(tbl)
+    return render_tblr_table(config, table_columns(tbl, config), head, body)
+  end})
+end
+
 return {
-  { Pandoc = function(doc)
-      sheet_layout = pandoc.utils.stringify(doc.meta.layout or "") == "sheet"
-      if not sheet_layout then return doc end
-      return doc:walk({traverse = "topdown", Div = function(div)
-        if directive_for_div(div) == "table" then return div, false end
-      end, Table = function(tbl)
-        local config = table_config(pandoc.Div({}), nil)
-        config.flow, config.numeric_mono = true, true
-        config.caption = latex_escape(pandoc.utils.stringify(tbl.caption.long))
-        local head, body = collect_rows(tbl)
-        return render_tblr_table(config, table_columns(tbl, config), head, body)
-      end})
-    end },
+  { Pandoc = HypoPrepare },
   { Header = Header, CodeBlock = CodeBlock, Div = Div, Meta = Meta },
 }

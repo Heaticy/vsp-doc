@@ -15,7 +15,7 @@ class DocumentOptionsError(ValueError):
 
 DEFAULT_ANSWER_MODE = "student"
 SUPPORTED_ANSWER_MODES = ("student", "review", "teacher")
-DEFAULT_DOCUMENT_TYPE = "book"
+DEFAULT_DOCUMENT_TYPE = "article"
 SUPPORTED_DOCUMENT_TYPES = ("book", "article", "beamer")
 DEFAULT_LAYOUT = "standard"
 SUPPORTED_LAYOUTS = ("standard", "cheatsheet", "handout", "sheet")
@@ -106,6 +106,8 @@ def validate_document_type(document_type: str) -> str:
         "manual": "article",
         "handbook": "article",
         "handout": "article",
+        "sheet": "article",
+        "cheatsheet": "article",
         "short": "article",
         "presentation": "beamer",
         "slides": "beamer",
@@ -165,11 +167,17 @@ def resolve_document_options(
         if frontmatter_document_type is None
         else validate_document_type(frontmatter_document_type)
     )
+    implied_layout = _layout_implied_by_profile(frontmatter_document_type)
     layout = (
-        DEFAULT_LAYOUT
+        implied_layout or DEFAULT_LAYOUT
         if frontmatter_layout is None
         else validate_layout(frontmatter_layout)
     )
+    if implied_layout is not None and layout != implied_layout:
+        raise DocumentOptionsError(
+            f"profile: {frontmatter_document_type} implies layout: {implied_layout}, "
+            f"which conflicts with layout: {layout}."
+        )
     if layout in {"handout", "sheet"} and document_type != "article":
         raise DocumentOptionsError(f"layout: {layout} requires profile: article.")
 
@@ -191,6 +199,15 @@ def resolve_document_options(
         layout=layout,
         **_resolve_beamer_options(metadata, document_type),
     )
+
+
+def _layout_implied_by_profile(profile: str | None) -> str | None:
+    """Shorthand profiles such as ``handout`` mean article plus a layout."""
+
+    if profile is None:
+        return None
+    normalized = profile.strip().lower()
+    return normalized if normalized in {"handout", "sheet", "cheatsheet"} else None
 
 
 def _document_type_value(metadata: Mapping[str, object]) -> str | None:

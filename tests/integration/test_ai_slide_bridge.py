@@ -33,7 +33,7 @@ number_figures: false
     convert_markdown(source, output)
     tex = output.read_text()
     assert "0.6\\linewidth" in tex
-    assert r"\HypoRef{fig:result}" in tex
+    assert r"\HypoTypedRef{Figure}{fig:result}" in tex
     assert "1. Result" in tex
     assert r"\setbeamertemplate{caption}[default]" in tex
 
@@ -45,6 +45,12 @@ def test_manual_numbers_can_be_controlled_without_changing_old_default(tmp_path)
     output = source.with_suffix(".tex")
     convert_markdown(source, output)
     assert "1. Existing" in output.read_text()
+    # Frames are not auto-numbered by default, so a hand-written number is
+    # the author's own and must not be rejected or warned about.
     source.write_text(source.read_text().replace("number_headings: false\n", ""))
-    with pytest.raises(ConversionError, match="manual number"):
-        convert_markdown(source, output)
+    result = convert_markdown(source, output)
+    assert "1. Existing" in output.read_text()
+    assert not [d for d in result.diagnostics if d.code == "MANUAL_HEADING_NUMBER"]
+    source.write_text(source.read_text().replace("theme: simple\n", "theme: simple\nnumber_headings: true\n"))
+    result = convert_markdown(source, output)
+    assert [d for d in result.diagnostics if d.code == "MANUAL_HEADING_NUMBER"]

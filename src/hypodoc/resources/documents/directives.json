@@ -1,207 +1,295 @@
 {
+  "$comment": "Single source of truth for HypoDoc block directives. Lua filters and Python renderers load this file; unknown directives are unwrapped and unknown attributes are dropped with IGNORED_DIRECTIVE / IGNORED_ATTRIBUTE diagnostics.",
   "directives": {
     "note": {
+      "environment": "HypoNote",
       "attributes": {
         "title": {
-          "type": "string",
-          "required": false
-        }
-      },
-      "requires_id": false,
-      "empty": false
-    },
-    "tip": {
-      "attributes": {
-        "title": {
-          "type": "string",
-          "required": false
-        }
-      },
-      "requires_id": false,
-      "empty": false
-    },
-    "warning": {
-      "attributes": {
-        "title": {
-          "type": "string",
-          "required": false
-        }
-      },
-      "requires_id": false,
-      "empty": false
-    },
-    "summary": {
-      "attributes": {
-        "title": {
-          "type": "string",
-          "required": false
-        }
-      },
-      "requires_id": false,
-      "empty": false
-    },
-    "objective": {
-      "attributes": {
-        "title": {
-          "type": "string",
-          "required": false
-        }
-      },
-      "requires_id": false,
-      "empty": false
-    },
-    "info": {
-      "attributes": {
-        "title": {
-          "type": "string",
-          "required": false
-        }
-      },
-      "requires_id": false,
-      "empty": false
-    },
-    "task": {
-      "attributes": {
-        "title": {
-          "type": "string",
-          "required": false
-        }
-      },
-      "requires_id": false,
-      "empty": false
-    },
-    "requirement": {
-      "attributes": {
-        "title": {
-          "type": "string",
-          "required": false
-        }
-      },
-      "requires_id": false,
-      "empty": false
-    },
-    "deliverable": {
-      "attributes": {
-        "title": {
-          "type": "string",
-          "required": false
-        }
-      },
-      "requires_id": false,
-      "empty": false
-    },
-    "checklist": {
-      "attributes": {
-        "title": {
-          "type": "string",
-          "required": false
-        }
-      },
-      "requires_id": false,
-      "empty": false
-    },
-    "rubric": {
-      "attributes": {
-        "title": {
-          "type": "string",
-          "required": false
-        }
-      },
-      "requires_id": false,
-      "empty": false
-    },
-    "question": {
-      "attributes": {
-        "title": {
-          "type": "string",
-          "required": false
+          "type": "string"
         },
         "label": {
-          "type": "string",
-          "required": false
+          "type": "string"
+        }
+      },
+      "label": {
+        "zh": "注意",
+        "en": "Note"
+      }
+    },
+    "tip": {
+      "environment": "HypoTip",
+      "attributes": {
+        "title": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "label": {
+        "zh": "提示",
+        "en": "Tip"
+      }
+    },
+    "warning": {
+      "environment": "HypoWarning",
+      "attributes": {
+        "title": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "label": {
+        "zh": "警告",
+        "en": "Warning"
+      }
+    },
+    "summary": {
+      "environment": "HypoSummary",
+      "attributes": {
+        "title": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "label": {
+        "zh": "总结",
+        "en": "Summary"
+      }
+    },
+    "objective": {
+      "environment": "HypoObjective",
+      "attributes": {
+        "title": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "label": {
+        "zh": "目标",
+        "en": "Objective"
+      }
+    },
+    "info": {
+      "environment": "HypoInfo",
+      "attributes": {
+        "title": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "label": {
+        "zh": "信息",
+        "en": "Info"
+      }
+    },
+    "task": {
+      "environment": "HypoTask",
+      "attributes": {
+        "title": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "label": {
+        "zh": "任务",
+        "en": "Task"
+      }
+    },
+    "requirement": {
+      "environment": "HypoRequirement",
+      "attributes": {
+        "title": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "label": {
+        "zh": "要求",
+        "en": "Requirement"
+      }
+    },
+    "deliverable": {
+      "environment": "HypoDeliverable",
+      "attributes": {
+        "title": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "label": {
+        "zh": "交付物",
+        "en": "Deliverable"
+      }
+    },
+    "checklist": {
+      "environment": "HypoChecklist",
+      "attributes": {
+        "title": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "label": {
+        "zh": "检查清单",
+        "en": "Checklist"
+      }
+    },
+    "rubric": {
+      "environment": "HypoRubric",
+      "attributes": {
+        "title": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "label": {
+        "zh": "评价标准",
+        "en": "Rubric"
+      }
+    },
+    "question": {
+      "environment": "HypoQuestion",
+      "attributes": {
+        "title": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "style": {
+          "type": "string"
         },
         "numbered": {
-          "type": "enum",
+          "type": "string",
           "values": [
             "true",
             "false"
-          ],
-          "default": "true",
-          "required": false
+          ]
         }
       },
-      "requires_id": false,
-      "empty": false
+      "label": {
+        "zh": "题",
+        "en": "Question"
+      }
     },
     "hint": {
+      "environment": "HypoHint",
       "attributes": {
         "title": {
-          "type": "string",
-          "required": false
+          "type": "string"
+        },
+        "style": {
+          "type": "string"
         }
       },
-      "requires_id": false,
-      "empty": false
+      "label": {
+        "zh": "提示",
+        "en": "Hint"
+      }
     },
     "answer": {
+      "environment": "HypoAnswer",
       "attributes": {
         "title": {
-          "type": "string",
-          "required": false
+          "type": "string"
+        },
+        "style": {
+          "type": "string"
         },
         "choices": {
-          "type": "id_ref_list",
-          "required": false
+          "type": "string"
         }
       },
-      "requires_id": false,
-      "empty": false
+      "label": {
+        "zh": "参考答案",
+        "en": "Answer"
+      }
     },
     "solution": {
+      "environment": "HypoSolution",
       "attributes": {
         "title": {
-          "type": "string",
-          "required": false
+          "type": "string"
+        },
+        "style": {
+          "type": "string"
         }
       },
-      "requires_id": false,
-      "empty": false
+      "label": {
+        "zh": "解析",
+        "en": "Solution"
+      }
     },
     "qa": {
+      "environment": "HypoQA",
       "attributes": {
         "title": {
-          "type": "string",
-          "required": false
+          "type": "string"
+        },
+        "style": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
         },
         "kind": {
-          "type": "enum",
+          "type": "string",
           "values": [
             "open",
             "single-choice",
             "multiple-choice"
-          ],
-          "required": true
+          ]
         }
       },
-      "requires_id": true,
-      "empty": false
+      "label": {
+        "zh": "练习",
+        "en": "Exercise"
+      }
+    },
+    "choices": {
+      "attributes": {}
+    },
+    "choice": {
+      "attributes": {}
     },
     "figure": {
       "attributes": {
+        "caption": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "width": {
+          "type": "string"
+        },
+        "placement": {
+          "type": "string"
+        },
         "src": {
           "type": "string",
           "required": true
-        },
-        "caption": {
-          "type": "string",
-          "required": false
-        },
-        "label": {
-          "type": "string",
-          "required": false
         }
       },
-      "requires_id": false,
       "empty": true
     },
     "ref": {
@@ -211,39 +299,128 @@
           "required": true
         }
       },
-      "requires_id": false,
       "empty": true
-    },
-    "choices": {
-      "attributes": {},
-      "requires_id": false,
-      "empty": false
-    },
-    "choice": {
-      "attributes": {},
-      "requires_id": true,
-      "empty": false
     },
     "table": {
       "attributes": {
         "kind": {
-          "type": "enum",
-          "values": [
-            "default",
-            "comparison",
-            "checklist",
-            "rubric"
-          ],
-          "default": "default",
-          "required": false
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
         },
         "caption": {
-          "type": "string",
-          "required": false
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "width": {
+          "type": "string"
+        },
+        "density": {
+          "type": "string"
+        },
+        "long": {
+          "type": "string"
+        },
+        "header": {
+          "type": "string"
+        },
+        "striped": {
+          "type": "string"
+        }
+      }
+    },
+    "cheatsheet-grid": {
+      "attributes": {
+        "columns": {
+          "type": "string"
+        },
+        "gap": {
+          "type": "string"
+        }
+      }
+    },
+    "cheatsheet-cell": {
+      "attributes": {
+        "type": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "priority": {
+          "type": "string"
+        },
+        "keep": {
+          "type": "string"
+        }
+      }
+    },
+    "cols": {
+      "attributes": {
+        "gap": {
+          "type": "string"
+        },
+        "align": {
+          "type": "string"
         }
       },
-      "requires_id": true,
-      "empty": false
+      "aliases": [
+        "columns"
+      ]
+    },
+    "col": {
+      "attributes": {
+        "width": {
+          "type": "string"
+        },
+        "align": {
+          "type": "string"
+        }
+      },
+      "aliases": [
+        "column"
+      ]
+    },
+    "grid": {
+      "attributes": {
+        "columns": {
+          "type": "string"
+        },
+        "gap": {
+          "type": "string"
+        }
+      }
+    },
+    "web": {
+      "attributes": "any",
+      "passthrough": true
+    },
+    "web-only": {
+      "attributes": "any",
+      "passthrough": true
+    },
+    "pdf-only": {
+      "attributes": "any",
+      "passthrough": true
+    },
+    "motion": {
+      "attributes": "any",
+      "passthrough": true
+    },
+    "incremental": {
+      "attributes": "any",
+      "passthrough": true
+    },
+    "nonincremental": {
+      "attributes": "any",
+      "passthrough": true
+    },
+    "notes": {
+      "attributes": "any",
+      "passthrough": true
     }
   }
 }

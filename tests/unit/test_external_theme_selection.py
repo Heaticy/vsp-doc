@@ -74,7 +74,7 @@ def test_external_resource_snapshot_is_portable_and_tracks_every_file(tmp_path):
     assert (target / "theme/素材/child.tex").read_text() == "child"
 
 
-@pytest.mark.parametrize("kind", ["root", "entry", "file", "directory", "dangling"])
+@pytest.mark.parametrize("kind", ["entry", "file", "directory", "dangling"])
 def test_external_theme_symlinks_are_rejected(tmp_path, kind):
     directory = make_theme(tmp_path / "theme")
     outside = make_theme(tmp_path / "outside")
@@ -91,22 +91,27 @@ def test_external_theme_symlinks_are_rejected(tmp_path, kind):
         slide_resources.export(tmp_path, directory)
 
 
-@pytest.mark.parametrize("kind", ["root", "entry", "ancestor"])
-def test_theme_selection_does_not_hide_symlinks(tmp_path, kind):
+@pytest.mark.parametrize("kind", ["root", "ancestor"])
+def test_symlinked_theme_directories_resolve_to_their_target(tmp_path, kind):
+    """A symlinked theme directory (or ancestor) is fine; only the target is checked."""
     directory = make_theme(tmp_path / "actual/theme")
-    if kind == "entry":
-        entry = directory / "theme.tex"
-        entry.unlink()
-        entry.symlink_to(tmp_path / "absent")
-    elif kind == "root":
-        link = tmp_path / "link"
+    link = tmp_path / "link"
+    if kind == "root":
         link.symlink_to(directory)
-        directory = link
+        selection = link
     else:
-        link = tmp_path / "link"
         link.symlink_to(directory.parent)
-        directory = link / "theme"
-    with pytest.raises(themes.ThemeError, match="symlink"):
+        selection = link / "theme"
+    assert themes.resolve_theme(tmp_path / "source.md", str(selection), "beamer") == directory.resolve()
+    assert (slide_resources.export(tmp_path, selection) / "theme/theme.tex").is_file()
+
+
+def test_dangling_theme_entry_is_not_a_theme(tmp_path):
+    directory = make_theme(tmp_path / "actual/theme")
+    entry = directory / "theme.tex"
+    entry.unlink()
+    entry.symlink_to(tmp_path / "absent")
+    with pytest.raises(themes.ThemeError, match="theme.tex or theme.json"):
         themes.resolve_theme(tmp_path / "source.md", str(directory), "beamer")
 
 

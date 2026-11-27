@@ -1,35 +1,19 @@
--- Handout authoring guard. Accepted blocks and attributes come from directives.json.
-local dir = pandoc.path.directory(PANDOC_SCRIPT_FILE)
-local file = assert(io.open(pandoc.path.join({dir, "..", "documents", "directives.json"}), "r"))
-local registry = pandoc.json.decode(file:read("*a")); file:close()
+-- Handout/sheet authoring guard. Handouts are plain Markdown plus registered
+-- HypoDoc blocks; anything else degrades gracefully: raw HTML/TeX is dropped
+-- (its text kept where possible) and reported, never silently trusted.
+local root = PANDOC_SCRIPT_FILE:match("^(.*[/\\])") or ""
+local common = dofile(root .. "common.lua")
 
 local function raw(node)
-  error("Handouts do not accept raw " .. node.format .. "; use Markdown and registered HypoDoc blocks.")
+  common.diagnostic("IGNORED_DIRECTIVE",
+    "Handouts ignore raw " .. node.format .. " (" .. node.text:sub(1, 40):gsub("%s+", " ")
+      .. "); use Markdown and registered HypoDoc blocks.")
+  return {}
 end
 
 function Pandoc(doc)
-  doc:walk({RawBlock = raw, RawInline = raw, Span = function()
-    error("Handouts do not accept custom inline spans; use Markdown bold.")
-  end, Div = function(div)
-    local name = div.classes[1]
-    local feature = registry.directives[name or ""]
-    if #div.classes ~= 1 or not feature then
-      error("Unknown handout directive: " .. table.concat(div.classes, " ") .. "; use a registered HypoDoc block.")
-    end
-    for key, _ in pairs(div.attributes) do
-      if not feature.attributes[key] then error("Unsupported attribute on " .. name .. ": " .. key) end
-    end
-    for key, spec in pairs(feature.attributes) do
-      local value = div.attributes[key]
-      if spec.required and (not value or value == "") then error(name .. " requires " .. key) end
-      if value and spec.values then
-        local found = false
-        for _, allowed in ipairs(spec.values) do if value == allowed then found = true end end
-        if not found then error("Invalid " .. name .. " " .. key .. ": " .. value) end
-      end
-    end
-    if feature.requires_id and div.identifier == "" then error(name .. " requires an ID") end
-    if feature.empty and #div.content > 0 then error(name .. " must be empty") end
+  return doc:walk({RawBlock = raw, RawInline = raw, Span = function(span)
+    common.diagnostic("IGNORED_DIRECTIVE", "Handouts ignore custom inline spans; use Markdown bold. Text was kept.")
+    return span.content
   end})
-  return doc
 end

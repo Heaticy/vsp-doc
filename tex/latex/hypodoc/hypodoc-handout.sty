@@ -18,7 +18,7 @@
     \newgeometry{left=19mm,right=19mm,top=18mm,bottom=\HypoHandoutBottomMargin,headheight=15pt,headsep=5mm,footskip=12mm}%
     \setlength{\parindent}{0pt}\setlength{\parskip}{5pt plus 1pt minus 1pt}%
     \setlength{\emergencystretch}{2em}\raggedbottom
-    \linespread{1.06}\selectfont
+    \linespread{\ifdefined\HypoUserLineStretch\HypoUserLineStretch\else 1.06\fi}\selectfont
     \setlist{itemsep=3pt,topsep=4pt,parsep=1pt}%
     % Complete images, including tall dialogue screenshots, stay within the
     % text area. The caption also needs space; never crop to fill a rectangle.
@@ -32,7 +32,7 @@
     \titleformat{\subsection}{\HypoTitleFont\large\bfseries\color{HypoInk}}{\thesubsection}{0.6em}{}%
     \titlespacing*{\section}{0pt}{13pt}{6pt}%
     \titlespacing*{\subsection}{0pt}{10pt}{4pt}%
-    \HypoSetBoxDensity{compact}%
+    \ifdefined\HypoUserBoxDensity\HypoSetBoxDensity{\HypoUserBoxDensity}\else\HypoSetBoxDensity{compact}\fi
     \renewcommand{\HypoBoxTitle}[2]{##2}%
     \tcbset{hypobox/base/.append style={arc=0pt,boxrule=0pt,leftrule=1pt}}%
     \@for\HypoRole:=Note,Tip,Warning,Summary,Semantic,Requirement,Rubric\do{%

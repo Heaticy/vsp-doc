@@ -21,7 +21,6 @@ class BuildError(RuntimeError):
 
 
 SUPPORTED_PAPERS = frozenset({"a4paper", "letterpaper"})
-DEFAULT_SOURCE_DATE_EPOCH = "946684800"
 
 
 @dataclass(frozen=True)
@@ -94,7 +93,7 @@ def build_pdf(
         tex_path = work_dir / "document.tex"
         pdf_path = work_dir / "document.pdf"
 
-        convert_module.convert_markdown(
+        conversion = convert_module.convert_markdown(
             source, tex_path, theme=theme, answer_mode=options.answer_mode,
             paper=paper,
         )
@@ -132,7 +131,7 @@ def build_pdf(
             )
 
         log_path = work_dir / "document.log"
-        report = collect(log_path.read_text(errors="replace") if log_path.exists() else "", tex_path.read_text())
+        report = conversion.diagnostics + collect(log_path.read_text(errors="replace") if log_path.exists() else "", tex_path.read_text())
         failures = [r for r in report if r.code in {"LAYOUT_OVERFLOW", "MISSING_GLYPH"}]
         if strict and failures:
             raise BuildError("Strict output check failed; existing output was not replaced.\n" +
@@ -173,9 +172,11 @@ def _replace_pdf(source: Path, target: Path) -> None:
 
 def _latex_environment() -> dict[str, str]:
     env = os.environ.copy()
-    env.setdefault("SOURCE_DATE_EPOCH", DEFAULT_SOURCE_DATE_EPOCH)
-    env.setdefault("FORCE_SOURCE_DATE", "1")
-    env.setdefault("TZ", "UTC")
+    # Reproducible timestamps are opt-in: CI/release builds export
+    # SOURCE_DATE_EPOCH; everyday builds carry the real build time.
+    if env.get("SOURCE_DATE_EPOCH"):
+        env.setdefault("FORCE_SOURCE_DATE", "1")
+        env.setdefault("TZ", "UTC")
     texinputs = [f"{path}//" for path in _texinputs_paths()]
     existing_texinputs = env.get("TEXINPUTS")
     texinputs.append(existing_texinputs if existing_texinputs is not None else "")

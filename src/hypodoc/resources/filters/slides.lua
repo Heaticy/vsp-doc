@@ -31,8 +31,17 @@ return {
   {
     Meta = function(meta)
       number_headings = boolean_option(meta, "number_headings", nil)
+      -- Frames are only numbered on request; without numbering a hand-written
+      -- "1. Topic" title is the author's own numbering and is left alone.
+      HypoAutoNumbering = number_headings == true
       meta.hypo_number_figures = pandoc.MetaBool(boolean_option(meta, "number_figures", true))
       return meta
+    end,
+  },
+  {
+    Pandoc = function(doc)
+      doc.meta.hypo_auto_numbering = HypoAutoNumbering and "true" or "false"
+      return HypoPrepare(doc)
     end,
   },
   {

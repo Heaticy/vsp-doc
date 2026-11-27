@@ -16,6 +16,17 @@ class ComponentError(ValueError):
     pass
 
 
+_LATEX_ESCAPES = {
+    "\\": r"\textbackslash{}", "{": r"\{", "}": r"\}", "#": r"\#", "$": r"\$",
+    "%": r"\%", "&": r"\&", "_": r"\_", "^": r"\textasciicircum{}", "~": r"\textasciitilde{}",
+}
+
+
+def latex_escape(text: str) -> str:
+    """Escape every LaTeX special character in literal text."""
+    return "".join(_LATEX_ESCAPES.get(char, char) for char in text)
+
+
 def pandoc_json(text: str) -> dict:
     result = subprocess.run(["pandoc", "-f", "markdown+fenced_divs+bracketed_spans+raw_attribute", "-t", "json"], input=text, text=True, capture_output=True)
     if result.returncode:
@@ -69,13 +80,12 @@ class LatexRenderer:
             if t == "Span" and any(k in self.components for k in c[0][1]):
                 out.append(self.component(node, inline=True))
             elif t == "Str":
-                escapes = {"\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#", "_": r"\_", "{": r"\{", "}": r"\}"}
-                out.append("".join(escapes.get(char, char) for char in c))
+                out.append(latex_escape(c))
             elif t in {"Space", "SoftBreak"}: out.append(" ")
             elif t == "LineBreak": out.append(r"\\")
             elif t == "Strong": out.append(r"\textbf{" + self.inline(c) + "}")
             elif t == "Emph": out.append(r"\emph{" + self.inline(c) + "}")
-            elif t == "Code": out.append(r"\texttt{" + c[1].replace("_", r"\_") + "}")
+            elif t == "Code": out.append(r"\texttt{" + latex_escape(c[1]) + "}")
             elif t == "Quoted":
                 # Typography can be expressed explicitly by a theme component.
                 out.append((r"\textquotedblleft " if c[0]["t"] == "DoubleQuote" else "`") + self.inline(c[1]) + (r"\textquotedblright" if c[0]["t"] == "DoubleQuote" else "'"))
@@ -87,7 +97,9 @@ class LatexRenderer:
                     return value
                 out.append("\n\n\\includegraphics[width=" + dim(width, "width") + ",height=" + dim(height, "height") + "]{" + c[2][0] + "}\n\n")
             elif t == "RawInline": out.append(c[1] if c[0] in {"latex", "tex"} else "")
-            elif t == "Math": out.append("$" + c[1] + "$")
+            elif t == "Math":
+                display = c[0].get("t") == "DisplayMath"
+                out.append(r"\[" + c[1] + r"\]" if display else "$" + c[1] + "$")
             elif t == "Link": out.append(self.inline(c[1]))
             else: out.append(write_nodes([{"t":"Plain", "c":[node]}]))
         return "".join(out)
@@ -191,9 +203,26 @@ def prepare_markdown(text: str, theme: str | Path) -> str:
     """Only opt-in sources are rewritten; legacy PDF documents stay untouched."""
     config = load_theme(theme)
     names = ["web", "pdf-only", "web-only", *config.get("components", {})]
-    if not re.search(r"(?:\{[^\n}]*\.|:::+\s+)(?:" + "|".join(map(re.escape, names)) + r")\b", text):
+    pattern = re.compile(r"(?:\{[^\n}]*\.|:::+\s+)(?:" + "|".join(map(re.escape, names)) + r")(?![\w-])")
+    if not pattern.search(_without_code(text)):
         return text
     doc = latex_document(pandoc_json(text), config)
     result = subprocess.run(["pandoc", "-f", "json", "-t", "markdown+raw_attribute", "--wrap=none"], input=json.dumps(doc), text=True, capture_output=True)
     if result.returncode: raise ComponentError(result.stderr)
     return result.stdout
+
+
+def _without_code(text: str) -> str:
+    """Markdown with fenced code blocks and inline code removed (for triggers)."""
+    lines, fence = [], None
+    for line in text.splitlines():
+        match = re.match(r"^\s{0,3}(`{3,}|~{3,})", line)
+        if fence is None and match:
+            fence = match[1]
+            continue
+        if fence is not None:
+            if re.match(r"^\s{0,3}" + re.escape(fence[0]) + "{" + str(len(fence)) + r",}\s*$", line):
+                fence = None
+            continue
+        lines.append(re.sub(r"`+[^`]*`+", "", line))
+    return "\n".join(lines)

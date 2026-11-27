@@ -55,11 +55,13 @@ def resolve(source: Path, paper: str | None = None, document_type: str | None = 
         if not re.fullmatch(r"\d+(?:\.\d+)?", stretch) or not 1 <= float(stretch) <= 1.6:
             raise ConfigurationError("line_stretch must be between 1.0 and 1.6.")
         commands.append(f"\\AtBeginDocument{{\\linespread{{{stretch}}}\\selectfont}}")
+        commands.append(f"\\def\\HypoUserLineStretch{{{stretch}}}")
     density = optional_scalar(metadata, "box_density")
     if density is not None:
         if density not in {"compact", "normal", "comfortable"}:
             raise ConfigurationError("box_density must be compact, normal or comfortable.")
         commands.append(f"\\HypoSetBoxDensity{{{density}}}")
+        commands.append(f"\\def\\HypoUserBoxDensity{{{density}}}")
     switches: dict[str, str] = {}
     for key in ("toc", "cover"):
         value = optional_scalar(metadata, key)

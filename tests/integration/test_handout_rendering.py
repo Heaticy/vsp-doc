@@ -15,19 +15,24 @@ def test_native_handout_build(tmp_path, template):
     assert {"notice": "活动安排", "assignment": "提交要求"}[template] in text
 
 
-@pytest.mark.parametrize("body", [
-    '<span class="important">bad</span>', '<div>bad</div>', '<!-- page -->',
-    '<div class="info">bad</div>', '<b>bad</b>',
-    '::: {.facts}\nbad\n:::', '::: {.screenshot .portrait}\nbad\n:::',
-    '::: {.note color="red"}\nbad\n:::', '::: {.figure}\n:::',
+@pytest.mark.parametrize("body,code", [
+    ('<span class="important">bad</span>', "IGNORED_DIRECTIVE"), ('<div>bad</div>', "IGNORED_DIRECTIVE"),
+    ('<!-- page -->', "IGNORED_DIRECTIVE"), ('<div class="info">bad</div>', "IGNORED_DIRECTIVE"),
+    ('<b>bad</b>', "IGNORED_DIRECTIVE"), ('::: {.facts}\nkept\n:::', "IGNORED_DIRECTIVE"),
+    ('::: {.screenshot .portrait}\nkept\n:::', "IGNORED_DIRECTIVE"),
+    ('::: {.note color="red"}\nkept\n:::', "IGNORED_ATTRIBUTE"), ('::: {.figure}\n:::', "IGNORED_DIRECTIVE"),
 ])
-def test_handout_rejects_private_authoring_and_preserves_output(tmp_path, body):
+def test_handout_degrades_gracefully_with_diagnostics(tmp_path, body, code):
+    """Private HTML/blocks never crash a handout: dropped or unwrapped, and reported."""
     source = tmp_path / "doc.md"
     source.write_text("---\nprofile: article\nlayout: handout\n---\n\n" + body)
     target = tmp_path / "doc.tex"
-    target.write_text("keep")
-    with pytest.raises(convert.ConversionError): convert.convert_markdown(source, target)
-    assert target.read_text() == "keep"
+    result = convert.convert_markdown(source, target)
+    assert code in {d.code for d in result.diagnostics}
+    tex = target.read_text()
+    assert "<span" not in tex and "<div" not in tex
+    if "kept" in body:
+        assert "kept" in tex
 
 
 def test_code_is_not_reinterpreted_as_layout(tmp_path):
