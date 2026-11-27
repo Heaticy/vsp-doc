@@ -630,3 +630,93 @@ def test_publish_files_are_world_readable_under_umask_022(tmp_path):
         assert (out / "index.html").stat().st_mode & 0o777 == 0o664
     finally:
         os.umask(previous)
+
+
+# ---- recheck P1: strict v2 manifest entries -----------------------------------------
+@pytest.mark.parametrize("manifest", [
+    {"version": 2, "complete": True, "pages": {"index.html": None}},
+    {"version": 2, "complete": True, "pages": {"index.html": ["index.html", 123]}},
+    {"version": 2, "complete": True, "pages": {"index.html": ["index.html", "../secret.json"]}},
+    {"version": 2, "complete": True, "pages": {"index.html": []}},
+    {"version": 2, "complete": True, "pages": {}},
+    {"version": 2, "complete": True, "pages": {"../bad.html": ["../bad.html"]}},
+    {"version": 2, "complete": True, "pages": {"index.html": ["index.html"]}, "extra": 1},
+    {"version": True, "complete": True, "pages": {"index.html": ["index.html"]}},
+    {"version": 2.0, "complete": True, "pages": {"index.html": ["index.html"]}},
+])
+def test_invalid_v2_manifest_entries_are_incomplete(tmp_path, manifest):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "index.html").write_text("old")
+    (out / web_slides.MANIFEST).write_text(json.dumps(manifest))
+    assert web_slides._load_manifest_state(out).complete is False
+    with pytest.raises(web_slides.WebSlidesError, match="empty output directory") as caught:
+        web_slides._check_student_target(out, "index.html")
+    assert "cannot be proven absent" in str(caught.value)
+
+
+@pytest.mark.parametrize("kind", ["file", "symlink"])
+def test_student_target_refuses_untracked_existing_index(tmp_path, kind):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / web_slides.MANIFEST).write_text(json.dumps(
+        {"version": 2, "complete": True, "pages": {"other.html": ["other.html"]}}))
+    assert web_slides._load_manifest_state(out).complete is True
+    web_slides._check_student_target(out, "index.html")
+    if kind == "file":
+        (out / "index.html").write_text("old teacher deck")
+    else:
+        (out / "index.html").symlink_to(out / "missing.html")
+    with pytest.raises(web_slides.WebSlidesError, match="cannot be proven absent"):
+        web_slides._check_student_target(out, "index.html")
+    web_slides._check_student_target(out, "other.html")
+
+
+# ---- recheck P1: publish pre-flights every target before mutating -------------------
+def _published_deck(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    web_slides._publish(_stage(tmp_path, "s0", {"index.html": "old", "assets/x.png": "old-x",
+                                                "assets/stale.png": "stale"}), out, "index.html")
+    return out
+
+
+def _snapshot(out):
+    return {path.relative_to(out).as_posix(): path.read_bytes()
+            for path in sorted(out.rglob("*")) if path.is_file() and not path.is_symlink()}
+
+
+@pytest.mark.parametrize("kind", ["dir", "symlink"])
+def test_publish_refuses_bad_manifest_path_before_mutation(tmp_path, kind):
+    out = _published_deck(tmp_path)
+    (out / web_slides.MANIFEST).unlink()
+    if kind == "dir":
+        (out / web_slides.MANIFEST).mkdir()
+    else:
+        (out / web_slides.MANIFEST).symlink_to(tmp_path / "elsewhere.json")
+    before = _snapshot(out)
+    with pytest.raises(web_slides.WebSlidesError, match="non-file output path"):
+        web_slides._publish(_stage(tmp_path, "s1", {"index.html": "new", "assets/x.png": "new-x"}),
+                            out, "index.html")
+    assert _snapshot(out) == before
+    assert (out / "index.html").read_bytes() == b"old" and (out / "assets/x.png").read_bytes() == b"old-x"
+
+
+@pytest.mark.parametrize("entry", ["assets/x.png", "index.html"])
+@pytest.mark.parametrize("kind", ["dir", "symlink"])
+def test_publish_refuses_bad_target_before_mutation(tmp_path, entry, kind):
+    out = _published_deck(tmp_path)
+    target = out / entry
+    target.unlink()
+    if kind == "dir":
+        target.mkdir()
+        (target / "keep.txt").write_text("keep")
+    else:
+        target.symlink_to(tmp_path / "outside.txt")
+    before = _snapshot(out)
+    with pytest.raises(web_slides.WebSlidesError, match="non-file output path"):
+        web_slides._publish(_stage(tmp_path, "s1", {"index.html": "new", "assets/x.png": "new-x"}),
+                            out, "index.html")
+    assert _snapshot(out) == before
+    assert (out / "assets/stale.png").read_bytes() == b"stale"
+    assert not (tmp_path / "outside.txt").exists()

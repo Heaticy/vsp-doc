@@ -121,10 +121,12 @@ def _copy_theme_web(theme: Path, destination: Path, exclude: list[str]) -> None:
             shutil.copyfile(origin, target)
 
 
-def _entries(values) -> list[str]:
+def _entries(values) -> tuple[list[str], bool]:
+    """Safe manifest entries and whether every listed value was a safe entry."""
     if not isinstance(values, list):
-        return []
-    return [entry for entry in values if isinstance(entry, str) and _safe_entry(entry)]
+        return [], False
+    clean = [entry for entry in values if isinstance(entry, str) and _safe_entry(entry)]
+    return clean, len(clean) == len(values)
 
 
 @dataclass(frozen=True)
@@ -150,7 +152,8 @@ def _load_manifest_state(directory: Path) -> _ManifestState | None:
     fully tracked (``complete``): only manifests started in a clean directory
     prove that no older, untracked teacher-only file remains. Unversioned,
     malformed or legacy single-list ``.hypodoc-web-manifest.json`` manifests
-    are still used for cleanup but are never complete.
+    are still used for cleanup but are never complete; neither is a version 2
+    manifest with unknown keys or any unsafe, non-string or missing page entry.
     """
     legacy = directory / LEGACY_MANIFEST
     legacy_present = legacy.exists() or legacy.is_symlink()
@@ -160,23 +163,39 @@ def _load_manifest_state(directory: Path) -> _ManifestState | None:
         if not isinstance(data, dict):
             return _ManifestState({}, complete=False)
         if "version" in data:
-            if (data.get("version") == MANIFEST_VERSION and isinstance(data.get("pages"), dict)
-                    and isinstance(data.get("complete"), bool)):
-                return _ManifestState(_page_entries(data["pages"]), complete=data["complete"] and not legacy_present)
+            if (type(data.get("version")) is int and data["version"] == MANIFEST_VERSION
+                    and isinstance(data.get("pages"), dict) and isinstance(data.get("complete"), bool)
+                    and set(data) == {"version", "complete", "pages"}):
+                pages, valid = _page_entries(data["pages"])
+                return _ManifestState(pages, complete=data["complete"] and valid and not legacy_present)
             return _ManifestState({}, complete=False)
-        return _ManifestState(_page_entries(data), complete=False)
+        pages, _ = _page_entries(data)
+        return _ManifestState(pages, complete=False)
     if legacy_present:
         data = _read_json(legacy)
         if not isinstance(data, list):
             return _ManifestState({}, complete=False)
-        entries = _entries(data)
+        entries, _ = _entries(data)
         pages = [entry for entry in entries if "/" not in entry and entry.lower().endswith((".html", ".htm"))]
         return _ManifestState({(pages[0] if len(pages) == 1 else "index.html"): entries}, complete=False)
     return None
 
 
-def _page_entries(data: dict) -> dict[str, list[str]]:
-    return {name: _entries(values) for name, values in data.items() if isinstance(name, str) and _safe_entry(name)}
+def _page_entries(data: dict) -> tuple[dict[str, list[str]], bool]:
+    """Safe entries per page and whether the whole ``pages`` mapping was well formed."""
+    pages: dict[str, list[str]] = {}
+    valid = bool(data)
+    for name, values in data.items():
+        if not isinstance(name, str) or not _safe_entry(name):
+            valid = False
+            continue
+        entries, ok = _entries(values)
+        if not ok or name not in entries:
+            valid = False
+        pages[name] = entries
+    if not pages:
+        valid = False
+    return pages, valid
 
 
 def _has_deck_traces(directory: Path, index_name: str) -> bool:
@@ -221,12 +240,14 @@ def _check_student_target(directory: Path, index_name: str) -> None:
     """
     state = _load_manifest_state(directory)
     if state is not None:
-        if state.complete:
+        index = directory / index_name
+        untracked_index = (index.exists() or index.is_symlink()) and index_name not in state.pages
+        if state.complete and not untracked_index:
             return
         raise WebSlidesError(
-            f"Refusing to build the student deck into {directory}: its HypoDoc manifest was migrated from or "
-            "created over an earlier un-manifested or legacy deck, so historical teacher-only files cannot be "
-            "proven absent. Use an empty output directory or clear the old deck first.")
+            f"Refusing to build the student deck into {directory}: its HypoDoc manifest is incomplete, malformed, "
+            "or was created over an earlier un-manifested or legacy deck, so historical teacher-only files cannot "
+            "be proven absent. Use an empty output directory or clear the old deck first.")
     if _has_deck_traces(directory, index_name):
         raise WebSlidesError(
             f"Refusing to build the student deck into {directory}: it holds an earlier deck without a HypoDoc "
@@ -259,7 +280,8 @@ def _publish(staging: Path, directory: Path, index_name: str) -> None:
 
     Files listed for ``index_name`` by its previous build but absent now (for
     example teacher-only answer images) are removed unless another entry page
-    in the same directory still lists them; unmanaged user files stay.
+    in the same directory still lists them; unmanaged user files stay. Every
+    output path is checked before anything in ``directory`` is touched.
     """
     fresh = sorted(path.relative_to(staging).as_posix() for path in staging.rglob("*") if path.is_file())
     state = _load_manifest_state(directory)
@@ -273,8 +295,27 @@ def _publish(staging: Path, directory: Path, index_name: str) -> None:
                     else (_legacy_assets(directory) if not state.complete else set()))
         complete = state.complete
     others = set().union(*(set(entries) for name, entries in pages.items() if name != index_name))
+    stale_entries = (previous - set(fresh)) - others
+    ordered = [entry for entry in fresh if entry != index_name] + ([index_name] if index_name in fresh else [])
+
+    manifest_path = directory / MANIFEST
+    if manifest_path.is_symlink() or (manifest_path.exists() and not manifest_path.is_file()):
+        raise WebSlidesError(f"Refusing to replace non-file output path: {manifest_path}")
+    for entry in ordered:
+        current = directory
+        rel_parts: list[str] = []
+        for part in Path(entry).parts[:-1]:
+            rel_parts.append(part)
+            current = current / part
+            rel = "/".join(rel_parts)
+            if current.is_symlink() or (current.exists() and not current.is_dir() and rel not in stale_entries):
+                raise WebSlidesError(f"Output path is not a plain directory: {current}")
+        target = directory / entry
+        if target.is_symlink() or (target.exists() and not target.is_file()):
+            raise WebSlidesError(f"Refusing to replace non-file output path: {target}")
+
     root = directory.resolve()
-    for entry in sorted((previous - set(fresh)) - others):
+    for entry in sorted(stale_entries):
         stale = directory / entry
         if stale.is_file() and not stale.is_symlink() and stale.resolve().is_relative_to(root):
             stale.unlink()
@@ -282,22 +323,11 @@ def _publish(staging: Path, directory: Path, index_name: str) -> None:
             while parent != directory and parent.is_dir() and not any(parent.iterdir()):
                 parent.rmdir()
                 parent = parent.parent
-    ordered = [entry for entry in fresh if entry != index_name] + ([index_name] if index_name in fresh else [])
     for entry in ordered:
         target = directory / entry
-        current = directory
-        for part in Path(entry).parts[:-1]:
-            current = current / part
-            if current.is_symlink() or (current.exists() and not current.is_dir()):
-                raise WebSlidesError(f"Output path is not a plain directory: {current}")
-        if target.is_symlink() or target.is_dir():
-            raise WebSlidesError(f"Refusing to replace non-file output path: {target}")
         target.parent.mkdir(parents=True, exist_ok=True)
         _replace_file(target, lambda temp, origin=staging / entry: shutil.copyfile(origin, temp))
     pages[index_name] = fresh
-    manifest_path = directory / MANIFEST
-    if manifest_path.is_symlink() or manifest_path.is_dir():
-        raise WebSlidesError(f"Refusing to replace non-file output path: {manifest_path}")
     payload = json.dumps({"version": MANIFEST_VERSION, "complete": complete, "pages": dict(sorted(pages.items()))},
                          indent=1)
     _replace_file(manifest_path, lambda temp: Path(temp).write_text(payload, encoding="utf-8"))

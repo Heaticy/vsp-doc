@@ -283,3 +283,50 @@ def test_legacy_manifest_omitting_widget_data_stays_refused(runner, cli_app, tmp
     assert student.exit_code == 1, student.output
     assert "empty output directory" in _json(student)["error"]
     assert (out / "index.html").read_text() == before and (out / "solutions.json").is_file()
+
+
+@pytest.mark.parametrize("corrupt", ["null-page", "invalid-item"])
+def test_student_build_refuses_corrupt_v2_page_entries(runner, cli_app, tmp_path, corrupt):
+    source = _widget_source(tmp_path)
+    out = tmp_path / "deck"
+    assert _build(runner, cli_app, source, out, "--answer-mode", "teacher").exit_code == 0
+    manifest = _manifest(out)
+    assert manifest["complete"] is True and "solutions.json" in manifest["pages"]["index.html"]
+    if corrupt == "null-page":
+        manifest["pages"]["index.html"] = None
+    else:
+        manifest["pages"]["index.html"].append(123)
+    (out / ".hypodoc-web-manifests.json").write_text(json.dumps(manifest))
+    before = (out / "index.html").read_bytes()
+    secret = (out / "solutions.json").read_bytes()
+    student = _build(runner, cli_app, source, out)
+    assert student.exit_code == 1, student.output
+    assert _json(student)["ok"] is False
+    assert "empty output directory" in _json(student)["error"]
+    assert (out / "index.html").read_bytes() == before
+    assert (out / "solutions.json").read_bytes() == secret
+
+
+@pytest.mark.parametrize("kind", ["dir", "symlink"])
+def test_teacher_build_refuses_non_file_manifest_before_publishing(runner, cli_app, tmp_path, kind):
+    source = tmp_path / "s.md"
+    deck = "---\ntitle: S\nprofile: beamer\nlang: en\n---\n\n### Frame\n\n{}\n"
+    source.write_text(deck.format("Student."), encoding="utf-8")
+    out = tmp_path / "deck"
+    assert _build(runner, cli_app, source, out).exit_code == 0
+    manifest = out / ".hypodoc-web-manifests.json"
+    manifest.unlink()
+    if kind == "dir":
+        manifest.mkdir()
+    else:
+        manifest.symlink_to(tmp_path / "elsewhere.json")
+    index = (out / "index.html").read_bytes()
+    runtime = (out / "vendor/hypodeck.js").read_bytes()
+    assert b"Student." in index
+    source.write_text(deck.format("Teacher."), encoding="utf-8")
+    teacher = _build(runner, cli_app, source, out, "--answer-mode", "teacher")
+    assert teacher.exit_code == 1, teacher.output
+    assert _json(teacher)["ok"] is False
+    assert (out / "index.html").read_bytes() == index and b"Teacher." not in index
+    assert (out / "vendor/hypodeck.js").read_bytes() == runtime
+    assert not (tmp_path / "elsewhere.json").exists()
