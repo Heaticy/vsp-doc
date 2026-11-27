@@ -102,10 +102,20 @@
 \newcommand{\HypoRunIn}[1]{\ifcsname HypoRunIn@#1\endcsname hypo/run-in,\fi}
 \@namedef{HypoRunIn@hint}{}\@namedef{HypoRunIn@answer}{}\@namedef{HypoRunIn@solution}{}
 \newif\ifHypoQuestionNumbered
+% External takeover themes (theme.json block_mapping) route a kind to their
+% own environment, which receives the block title as its one argument:
+% \HypoMapBlock{warning}{vspquotered}.
+\newcommand{\HypoMapBlock}[2]{\@namedef{HypoMapped@#1}{#2}}
+\newcommand{\Hypo@TcbBlock}[2]{%
+  \expanded{\noexpand\begin{tcolorbox}[hypo/before,hypo/block,\HypoRunIn{#1}hypo/family \HypoBlockFamily,hypo/kind #1]}%
+  #2\end{tcolorbox}}
+\newcommand{\Hypo@MappedBlock}[2]{%
+  \edef\Hypo@MappedEnv{\csname HypoMapped@#1\endcsname}%
+  \expanded{\noexpand\begin{\Hypo@MappedEnv}}{\HypoBlockTitle}#2\expanded{\noexpand\end{\Hypo@MappedEnv}}}
 \NewDocumentEnvironment{ThemeBlock}{m m +b}{%
   \begingroup\HypoBlockSetup{#1}{#2}%
-  \expanded{\noexpand\begin{tcolorbox}[hypo/before,hypo/block,\HypoRunIn{#1}hypo/family \HypoBlockFamily,hypo/kind #1]}%
-  #3\end{tcolorbox}\endgroup}{}
+  \ifcsname HypoMapped@#1\endcsname\let\Hypo@Block\Hypo@MappedBlock\else\let\Hypo@Block\Hypo@TcbBlock\fi
+  \Hypo@Block{#1}{#3}\endgroup}{}
 
 \NewDocumentCommand{\HypoTableConfig}{m}{}
 \NewDocumentCommand{\HypoTableColumn}{m}{}

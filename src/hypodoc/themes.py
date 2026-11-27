@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import json
 from pathlib import Path
+import re
 
 from hypodoc.configuration import ConfigurationError, load_frontmatter, optional_scalar
 
@@ -123,6 +125,109 @@ def load_theme_manifest(directory: Path) -> dict:
     if not isinstance(data, dict):
         raise ThemeError(f"theme.json must be an object: {manifest}")
     return data
+
+
+BLOCK_KINDS = ("note", "info", "objective", "tip", "warning", "task", "summary", "requirement",
+               "deliverable", "checklist", "rubric", "question", "hint", "answer", "solution")
+_TEX_NAME = re.compile(r"[A-Za-z][A-Za-z0-9@*-]*")
+
+
+@dataclass(frozen=True)
+class Takeover:
+    """theme.json takeover: the external theme owns class, fonts and furniture."""
+
+    directory: Path
+    document_class: str
+    class_options: str = ""
+    manage_fonts: bool = False
+    texinputs: tuple[Path, ...] = ()
+    preamble: str = ""
+    after_meta: str = ""
+    title_command: str = ""
+    section_command: str = ""
+    subsection_command: str = ""
+    closing_command: str = ""
+    block_mapping: tuple[tuple[str, str], ...] = ()
+    files: tuple[str, ...] = ()
+
+    def bridge_commands(self) -> str:
+        lines = []
+        for name, value in (("HypoTitlePage", self.title_command), ("HypoSectionPage", self.section_command),
+                            ("HypoSubsectionPage", self.subsection_command)):
+            if value:
+                lines.append(f"\\renewcommand{{\\{name}}}{{{value}}}")
+        if self.closing_command:
+            lines.append(f"\\renewcommand{{\\HypoClosingPage}}[1]{{{self.closing_command}}}")
+        lines.extend(f"\\HypoMapBlock{{{kind}}}{{{environment}}}" for kind, environment in self.block_mapping)
+        if (self.directory / "theme.tex").is_file():
+            lines.append("\\input{\\HypoThemeDir/theme.tex}")
+        return "\n".join(lines)
+
+
+def _text(manifest: Path, data: dict, key: str) -> str:
+    value = data.get(key, "")
+    if isinstance(value, list) and all(isinstance(item, str) for item in value):
+        return "\n".join(value)
+    if not isinstance(value, str):
+        raise ThemeError(f"{manifest}: {key} must be a string or a list of strings.")
+    return value
+
+
+def takeover_settings(theme: str | Path) -> Takeover | None:
+    """Validated takeover settings, or None for built-in and theme.tex themes."""
+
+    if not isinstance(theme, Path):
+        return None
+    data = load_theme_manifest(theme)
+    manifest = theme / "theme.json"
+    if "document_class" not in data:
+        if not (theme / "theme.tex").is_file():
+            raise ThemeError(f"{manifest}: a theme without theme.tex must set document_class.")
+        return None
+    document_class = data["document_class"]
+    if not isinstance(document_class, str) or not _TEX_NAME.fullmatch(document_class):
+        raise ThemeError(f"{manifest}: document_class must be a LaTeX class name.")
+    manage_fonts = data.get("manage_fonts", False)
+    if not isinstance(manage_fonts, bool):
+        raise ThemeError(f"{manifest}: manage_fonts must be true or false.")
+    roots = []
+    entries = data.get("texinputs", [])
+    if isinstance(entries, str):
+        entries = [entries]
+    if not isinstance(entries, list) or not all(isinstance(item, str) for item in entries):
+        raise ThemeError(f"{manifest}: texinputs must be a list of directories.")
+    for entry in entries:
+        path = Path(entry).expanduser()
+        path = (path if path.is_absolute() else theme / path).resolve()
+        if not path.is_dir():
+            raise ThemeError(f"{manifest}: texinputs directory does not exist: {path}")
+        roots.append(path)
+    mapping = data.get("block_mapping", {})
+    if not isinstance(mapping, dict):
+        raise ThemeError(f"{manifest}: block_mapping must map block kinds to environments.")
+    for kind, environment in mapping.items():
+        if kind not in BLOCK_KINDS:
+            raise ThemeError(f"{manifest}: unknown block kind in block_mapping: {kind!r}.")
+        if not isinstance(environment, str) or not _TEX_NAME.fullmatch(environment):
+            raise ThemeError(f"{manifest}: block_mapping[{kind!r}] must be an environment name.")
+    files = data.get("files", [])
+    if not isinstance(files, list) or not all(isinstance(item, str) for item in files):
+        raise ThemeError(f"{manifest}: files must be a list of glob patterns.")
+    class_options = data.get("class_options", "")
+    if isinstance(class_options, list):
+        class_options = ",".join(map(str, class_options))
+    if not isinstance(class_options, str):
+        raise ThemeError(f"{manifest}: class_options must be a string.")
+    return Takeover(
+        directory=theme, document_class=document_class, class_options=class_options,
+        manage_fonts=manage_fonts, texinputs=tuple(roots),
+        preamble=_text(manifest, data, "preamble"), after_meta=_text(manifest, data, "after_meta"),
+        title_command=_text(manifest, data, "title_command"),
+        section_command=_text(manifest, data, "section_command"),
+        subsection_command=_text(manifest, data, "subsection_command"),
+        closing_command=_text(manifest, data, "closing_command"),
+        block_mapping=tuple(sorted(mapping.items())), files=tuple(files),
+    )
 
 
 def _resolve_selection(value: str, source: Path, document_type: str | None) -> str | Path:

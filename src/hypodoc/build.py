@@ -13,7 +13,7 @@ from hypodoc import convert as convert_module
 from hypodoc import document_options
 from hypodoc import resource_files
 from hypodoc import themes as themes_module
-from hypodoc.build_diagnostics import BuildDiagnostic, collect
+from hypodoc.build_diagnostics import BuildDiagnostic, blocking, collect
 
 
 class BuildError(RuntimeError):
@@ -40,6 +40,7 @@ def build_pdf(
     answer_mode: str | None = None,
     allow_placeholders: bool = False,
     strict: bool = False,
+    keep_temp: Path | str | None = None,
 ) -> BuildResult:
     """Convert a HypoDoc Markdown file and compile it with latexmk/XeLaTeX."""
 
@@ -52,6 +53,8 @@ def build_pdf(
 
     if not source.is_file():
         raise BuildError(f"Input Markdown file does not exist: {source}")
+    if source.suffix.lower() == ".tex":
+        return build_tex(source, target, strict=strict, keep_temp=keep_temp)
     if target.exists() and target.is_dir():
         raise BuildError(f"Output path is a directory: {target}")
 
@@ -65,9 +68,11 @@ def build_pdf(
         raise BuildError("--paper applies to documents; slides use aspectratio.")
 
     try:
-        themes_module.resolve_theme(
+        selected_theme = themes_module.resolve_theme(
             source, override=theme, document_type=options.document_type
         )
+        takeover = (themes_module.takeover_settings(selected_theme)
+                    if options.document_type == "beamer" else None)
     except themes_module.ThemeError as exc:
         raise BuildError(str(exc)) from exc
 
@@ -115,12 +120,13 @@ def build_pdf(
                 tex_path.name,
             ],
             cwd=work_dir,
-            env=_latex_environment(),
+            env=_latex_environment(extra_roots=takeover.texinputs if takeover else ()),
             capture_output=True,
             check=False,
             text=True,
         )
 
+        _keep_work_dir(work_dir, keep_temp)
         if result.returncode != 0:
             raise BuildError(_latexmk_failure_detail(result, work_dir))
 
@@ -132,13 +138,87 @@ def build_pdf(
 
         log_path = work_dir / "document.log"
         report = conversion.diagnostics + collect(log_path.read_text(errors="replace") if log_path.exists() else "", tex_path.read_text())
-        failures = [r for r in report if r.code in {"LAYOUT_OVERFLOW", "MISSING_GLYPH"}]
-        if strict and failures:
-            raise BuildError("Strict output check failed; existing output was not replaced.\n" +
-                             "\n".join(r.message for r in failures))
+        _enforce_strict(report, strict)
         _replace_pdf(pdf_path, target)
 
     return BuildResult(input_path=source, output_path=target, diagnostics=report)
+
+
+def build_tex(
+    input_path: Path | str,
+    output_path: Path | str,
+    tex_roots: tuple[Path | str, ...] = (),
+    strict: bool = False,
+    keep_temp: Path | str | None = None,
+) -> BuildResult:
+    """L3: compile a hand-written .tex file as-is (no Pandoc).
+
+    The source directory stays the working directory so ``\\input`` and
+    ``\\graphicspath`` keep working; auxiliary files go to an isolated
+    ``-outdir``. ``tex_roots`` are added to TEXINPUTS recursively (``root//``),
+    e.g. a vsp-beamer checkout providing ``themes/`` and ``shared-assets/``.
+    """
+    source = Path(input_path).expanduser().resolve()
+    target = Path(output_path).expanduser().resolve()
+    if not source.is_file():
+        raise BuildError(f"Input TeX file does not exist: {source}")
+    if source == target:
+        raise BuildError("Output must not replace the TeX source.")
+    if target.exists() and target.is_dir():
+        raise BuildError(f"Output path is a directory: {target}")
+    roots = []
+    for root in tex_roots:
+        path = Path(root).expanduser().resolve()
+        if not path.is_dir():
+            raise BuildError(f"--tex-root is not a directory: {path}")
+        roots.append(path)
+    latexmk = shutil.which("latexmk")
+    if latexmk is None or shutil.which("xelatex") is None:
+        raise BuildError("latexmk and xelatex are required to build .tex files.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="hypodoc-tex-") as work_name:
+        work_dir = Path(work_name)
+        env = _latex_environment(extra_roots=tuple(roots))
+        result = subprocess.run(
+            [latexmk, "-xelatex", "-interaction=nonstopmode", "-halt-on-error", "-file-line-error",
+             f"-outdir={work_dir}", f"-auxdir={work_dir}", source.name],
+            cwd=source.parent, env=env, capture_output=True, check=False, text=True,
+        )
+        log_path = work_dir / (source.stem + ".log")
+        pdf_path = work_dir / (source.stem + ".pdf")
+        _keep_work_dir(work_dir, keep_temp)
+        if result.returncode != 0:
+            detail = _latexmk_failure_detail(result, work_dir, log_path)
+            raise BuildError(detail)
+        if not pdf_path.is_file():
+            raise BuildError("latexmk finished without creating a PDF.")
+        report = collect(log_path.read_text(errors="replace") if log_path.exists() else "",
+                         _flatten_tex(source))
+        _enforce_strict(report, strict)
+        _replace_pdf(pdf_path, target)
+    return BuildResult(input_path=source, output_path=target, diagnostics=report)
+
+
+def _flatten_tex(source: Path) -> str:
+    try:
+        return source.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def _enforce_strict(report: tuple[BuildDiagnostic, ...], strict: bool) -> None:
+    failures = blocking(report)
+    if strict and failures:
+        raise BuildError("Strict output check failed; existing output was not replaced.\n" +
+                         "\n".join(r.message for r in failures))
+
+
+def _keep_work_dir(work_dir: Path, keep_temp: Path | str | None) -> None:
+    if keep_temp is None:
+        return
+    destination = Path(keep_temp).expanduser().resolve()
+    destination.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(work_dir, destination, dirs_exist_ok=True)
 
 
 def _normalize_paper(paper: str) -> str:
@@ -170,14 +250,14 @@ def _replace_pdf(source: Path, target: Path) -> None:
         raise
 
 
-def _latex_environment() -> dict[str, str]:
+def _latex_environment(extra_roots: tuple[Path, ...] = ()) -> dict[str, str]:
     env = os.environ.copy()
     # Reproducible timestamps are opt-in: CI/release builds export
     # SOURCE_DATE_EPOCH; everyday builds carry the real build time.
     if env.get("SOURCE_DATE_EPOCH"):
         env.setdefault("FORCE_SOURCE_DATE", "1")
         env.setdefault("TZ", "UTC")
-    texinputs = [f"{path}//" for path in _texinputs_paths()]
+    texinputs = [f"{path}//" for path in (*extra_roots, *_texinputs_paths())]
     existing_texinputs = env.get("TEXINPUTS")
     texinputs.append(existing_texinputs if existing_texinputs is not None else "")
     env["TEXINPUTS"] = os.pathsep.join(texinputs)
@@ -196,7 +276,7 @@ def _texinputs_paths() -> tuple[Path, ...]:
 
 
 def _latexmk_failure_detail(
-    result: subprocess.CompletedProcess[str], work_dir: Path
+    result: subprocess.CompletedProcess[str], work_dir: Path, log_path: Path | None = None
 ) -> str:
     parts = [
         "LaTeX build failed while running `latexmk -xelatex`.",
@@ -204,7 +284,7 @@ def _latexmk_failure_detail(
         "install the missing TeX package, then retry `hypodoc build`.",
     ]
 
-    log_summary = _log_summary(work_dir / "document.log")
+    log_summary = _log_summary(log_path or work_dir / "document.log")
     if log_summary:
         parts.extend(("", "document.log summary:", log_summary))
 

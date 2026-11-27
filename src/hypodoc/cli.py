@@ -14,6 +14,7 @@ from hypodoc import build as build_module
 from hypodoc import convert as convert_module
 from hypodoc import doctor as doctor_module
 from hypodoc import starter
+from hypodoc import audit as audit_module
 from hypodoc import document_options as document_options_module
 from hypodoc import web_document
 from hypodoc import web_slides
@@ -127,7 +128,7 @@ def build(
             file_okay=True,
             dir_okay=False,
             readable=True,
-            help="HypoDoc Markdown input file.",
+            help="HypoDoc Markdown file, or a .tex file to compile directly (L3).",
         ),
     ],
     output: Annotated[
@@ -138,7 +139,7 @@ def build(
             file_okay=True,
             dir_okay=True,
             writable=True,
-            help="PDF file; for --format html a deck directory (slides) or .html file (documents).",
+            help="PDF file, or directory for --format html.",
         ),
     ] = None,
     paper: Annotated[
@@ -175,6 +176,8 @@ def build(
     format: Annotated[str, typer.Option("--format", help="Output target: pdf or html.")] = "pdf",
     strict: Annotated[bool, typer.Option(help="Fail on overflow or missing glyphs; preserve existing output.")] = False,
     json_output: Annotated[bool, typer.Option("--json", help="Machine-readable result and warnings.")] = False,
+    tex_root: Annotated[list[Path], typer.Option("--tex-root", help="Extra TEXINPUTS root for .tex input (repeatable).")] = [],
+    keep_temp: Annotated[Path | None, typer.Option("--keep-temp", help="Copy the LaTeX work directory here for debugging.")] = None,
 ) -> None:
     """Build a PDF, or offline HTML with --format html (slides: Reveal deck; documents: one file)."""
 
@@ -187,6 +190,18 @@ def build(
 
     if format not in {"pdf", "html"}:
         fail("--format must be pdf or html")
+    if input_path.suffix.lower() == ".tex":
+        if format != "pdf":
+            fail(".tex input builds PDF only.")
+        try:
+            result = build_module.build_tex(
+                input_path, output or input_path.with_suffix(".pdf"), tex_roots=tuple(tex_root),
+                strict=strict, keep_temp=keep_temp,
+            )
+        except build_module.BuildError as exc:
+            fail(str(exc))
+        _report(result, json_output)
+        return
     if format == "html":
         try:
             profile = document_options_module.resolve_document_options(input_path).document_type
@@ -216,6 +231,7 @@ def build(
             answer_mode=answer_mode,
             allow_placeholders=allow_placeholders,
             strict=strict,
+            keep_temp=keep_temp,
         )
     except (build_module.BuildError, convert_module.ConversionError) as exc:
         fail(str(exc))
@@ -230,6 +246,35 @@ def _report(result, json_output: bool) -> None:
     for diagnostic in getattr(result, "diagnostics", ()):
         location = f" [{diagnostic.frame_title}]" if diagnostic.frame_title else ""
         typer.echo(f"WARNING {diagnostic.code}{location}: {diagnostic.message}", err=True)
+
+
+@app.command("audit")
+def audit(
+    pdf: Annotated[Path, typer.Argument(exists=True, dir_okay=False, readable=True, help="PDF to audit.")],
+    render_dir: Annotated[Path | None, typer.Option("--render-dir", help="Write one PNG per page here.")] = None,
+    json_output: Annotated[bool, typer.Option("--json", help="Machine-readable report.")] = False,
+    tolerance: Annotated[float, typer.Option(help="Text bbox tolerance in pt.")] = 6.0,
+) -> None:
+    """Check a PDF for out-of-page text/images, images covering text and blank pages."""
+    try:
+        report = audit_module.audit_pdf(pdf, render_dir=render_dir, text_tolerance=tolerance)
+    except audit_module.AuditError as exc:
+        if json_output:
+            typer.echo(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+        else:
+            typer.echo(str(exc), err=True)
+        raise typer.Exit(code=2) from exc
+    if json_output:
+        typer.echo(json.dumps(report.to_dict(), ensure_ascii=False))
+    else:
+        typer.echo(f"{pdf}: {report.pages} pages, engine={report.engine}, "
+                   f"{len(report.issues)} issue(s)")
+        for issue in report.issues:
+            typer.echo(f"  page {issue.page}: {issue.code}: {issue.message}")
+        if report.rendered:
+            typer.echo(f"Rendered {len(report.rendered)} page(s) to {render_dir}")
+    if not report.ok:
+        raise typer.Exit(code=1)
 
 
 @app.command("preview")

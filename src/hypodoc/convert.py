@@ -93,7 +93,8 @@ def convert_markdown(
         document_style = None if slides_deck else typography.resolve(source, paper, options.document_type)
         settings = slide_resources.settings(source) if slides_deck else None
         slide_options = slides.resolve_slide_options(source) if slides_deck else None
-    except (ConfigurationError, slides.SlidesError) as exc:
+        takeover = themes_module.takeover_settings(effective_theme) if slides_deck else None
+    except (ConfigurationError, slides.SlidesError, themes_module.ThemeError) as exc:
         raise ConversionError(str(exc)) from exc
 
     pandoc = shutil.which("pandoc")
@@ -149,7 +150,8 @@ def convert_markdown(
                 resources.files("hypodoc").joinpath(
                     "resources",
                     "templates",
-                    "hypodoc-slides.tex" if slides_deck else "hypodoc.tex",
+                    ("hypodoc-slides-takeover.tex" if takeover else "hypodoc-slides.tex")
+                    if slides_deck else "hypodoc.tex",
                 )
             ) as template,
         ):
@@ -174,7 +176,8 @@ def convert_markdown(
             if slides_deck:
                 command.insert(command.index(f"--lua-filter={lua_filter}"), f"--lua-filter={document_filter}")
                 try:
-                    asset_dir = slide_resources.export(target_parent, effective_theme)
+                    asset_dir = slide_resources.export(
+                        target_parent, effective_theme, takeover.files if takeover else None)
                 except (OSError, ValueError) as exc:
                     raise ConversionError(str(exc)) from exc
                 theme_dir = "theme" if isinstance(effective_theme, Path) else "."
@@ -193,6 +196,12 @@ def convert_markdown(
                     f"--metadata=section_dividers:{str(slide_options.section_dividers).lower()}",
                     f"--metadata=subsection_dividers:{str(slide_options.subsection_dividers).lower()}",
                 ])
+                if takeover:
+                    command.append(f"--metadata=document_class:{takeover.document_class}")
+                    if takeover.class_options:
+                        command.append(f"--metadata=class_options:{takeover.class_options}")
+                    if takeover.manage_fonts:
+                        command.append("--metadata=manage_fonts:true")
             else:
                 # Installed wheels are unpacked; keep both filters in package resources.
                 command.insert(command.index(f"--lua-filter={lua_filter}"), f"--lua-filter={document_filter}")
@@ -224,6 +233,8 @@ def convert_markdown(
             detail = _pandoc_error_detail(result)
             raise ConversionError(f"HypoDoc Markdown conversion failed.\n{detail}")
         filter_warnings = filter_diagnostics(result.stderr)
+        if takeover:
+            _apply_takeover(temp_path, takeover)
 
         if not slides_deck:
             preamble_commands = [f"\\HypoSetAnswerMode{{{options.answer_mode}}}",
@@ -256,6 +267,19 @@ def convert_markdown(
             normalized_source.unlink(missing_ok=True)
 
     return ConversionResult(input_path=source, output_path=target, diagnostics=filter_warnings)
+
+
+def _apply_takeover(tex_path: Path, takeover: themes_module.Takeover) -> None:
+    """Insert raw theme.json TeX after Pandoc so it is never escaped."""
+
+    text = tex_path.read_text(encoding="utf-8")
+    for marker, value in (("%HYPODOC-BRIDGE-PREAMBLE", takeover.preamble),
+                          ("%HYPODOC-BRIDGE-COMMANDS", takeover.bridge_commands()),
+                          ("%HYPODOC-BRIDGE-AFTER-META", takeover.after_meta)):
+        if marker not in text:
+            raise ConversionError(f"Takeover template is missing {marker}.")
+        text = text.replace(marker, value, 1)
+    tex_path.write_text(text, encoding="utf-8")
 
 
 def document_language(source: Path) -> str:

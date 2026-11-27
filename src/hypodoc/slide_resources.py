@@ -38,7 +38,7 @@ def settings(source: Path) -> SlideSettings:
     return SlideSettings(cover, fonts)
 
 
-def _external_files(directory: Path) -> dict[Path, bytes]:
+def _external_files(directory: Path, patterns: tuple[str, ...] | None = None) -> dict[Path, bytes]:
     # The selected directory may be reached through a symlink; files inside
     # the snapshot must still be regular files so the export stays portable.
     directory = directory.resolve()
@@ -61,15 +61,29 @@ def _external_files(directory: Path) -> dict[Path, bytes]:
             else:
                 raise ValueError(f"External theme resource is not a regular file: {path}")
 
-    collect(directory)
+    if patterns is None:
+        collect(directory)
+        return files
+    # Takeover bridges usually sit beside a whole theme repository that is
+    # reached through TEXINPUTS; only the bridge and its declared files are copied.
+    for pattern in ("theme.json", "theme.tex", *patterns):
+        for path in sorted(directory.glob(pattern)):
+            if path.is_symlink():
+                raise ValueError(f"Refusing external theme resource symlink: {path}")
+            if path.is_file():
+                files[Path("theme") / path.relative_to(directory)] = path.read_bytes()
     return files
 
 
-def export(parent: Path, theme: str | Path) -> Path:
-    """Copy a read-only snapshot; never replace user changes or follow symlinks."""
+def export(parent: Path, theme: str | Path, files: tuple[str, ...] | None = None) -> Path:
+    """Copy a read-only snapshot; never replace user changes or follow symlinks.
+
+    ``files`` limits an external theme to theme.json, theme.tex and these glob
+    patterns (theme.json takeover mode).
+    """
     names = list(SHARED_FILES)
     if isinstance(theme, Path):
-        payload = _external_files(theme)
+        payload = _external_files(theme, files)
     else:
         if theme not in THEME_ASSETS:
             raise ValueError(f"No packaged resources for {theme}")

@@ -1,0 +1,48 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{hypodoc-base}[2026/11/27 HypoDoc L3 foundation for hand-written TeX]
+% A thin, standalone foundation for \documentclass{article|report|book|beamer}
+% sources compiled with `hypodoc build foo.tex`. It sets safe bilingual fonts
+% (every face falls back and logs HYPODOC-FONT-FALLBACK), common packages and
+% sensible margins, and nothing course specific.
+%
+% Options: nofonts (keep the class/theme fonts), nogeometry (keep margins).
+\RequirePackage{iftex}
+\RequireXeTeX
+\RequirePackage{kvoptions}
+\SetupKeyvalOptions{family=HypoBase,prefix=HypoBase@}
+\DeclareBoolOption{nofonts}
+\DeclareBoolOption{nogeometry}
+\ProcessKeyvalOptions*
+\makeatletter
+\@ifclassloaded{beamer}{\HypoBase@nogeometrytrue}{}
+\@ifpackageloaded{ctex}{}{\RequirePackage[UTF8,fontset=none]{ctex}}
+\RequirePackage{fontspec}
+\RequirePackage{amsmath,amssymb}
+\RequirePackage{graphicx}
+\RequirePackage{xcolor}
+\RequirePackage{booktabs,array,longtable}
+\RequirePackage{tabularray}
+\RequirePackage{listings}
+\RequirePackage{hyperref}
+\ifHypoBase@nogeometry\else
+  \RequirePackage[a4paper,left=25mm,right=25mm,top=24mm,bottom=25mm]{geometry}
+\fi
+\setkeys{Gin}{keepaspectratio}
+\newcommand{\HypoBaseFallback}[2]{\typeout{HYPODOC-FONT-FALLBACK: #1 -> #2}}
+\newcommand{\HypoBaseFont}[4]{% #1 setter, #2 preferred, #3 fallback, #4 fallback setter options
+  \IfFontExistsTF{#2}{#1{#2}}{\HypoBaseFallback{#2}{#3}#1{#3}}}
+\ifHypoBase@nofonts\else
+  \HypoBaseFont{\setmainfont}{TeX Gyre Termes}{Latin Modern Roman}{}%
+  \HypoBaseFont{\setsansfont}{TeX Gyre Heros}{Latin Modern Sans}{}%
+  \IfFontExistsTF{Cascadia Mono}{\setmonofont{Cascadia Mono}[Scale=MatchLowercase]}{%
+    \HypoBaseFallback{Cascadia Mono}{Latin Modern Mono}\setmonofont{Latin Modern Mono}[Scale=MatchLowercase]}%
+  \IfFontExistsTF{Noto Serif CJK SC}{\setCJKmainfont{Noto Serif CJK SC}[BoldFont={Noto Serif CJK SC Bold}]}{%
+    \HypoBaseFallback{Noto Serif CJK SC}{FandolSong}\setCJKmainfont{FandolSong-Regular.otf}[BoldFont=FandolSong-Bold.otf]}%
+  \IfFontExistsTF{Noto Sans CJK SC}{\setCJKsansfont{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Bold}]}{%
+    \HypoBaseFallback{Noto Sans CJK SC}{FandolHei}\setCJKsansfont{FandolHei-Regular.otf}}%
+  \IfFontExistsTF{Noto Sans Mono CJK SC}{\setCJKmonofont{Noto Sans Mono CJK SC}}{%
+    \HypoBaseFallback{Noto Sans Mono CJK SC}{FandolFang}\setCJKmonofont{FandolFang-Regular.otf}}%
+\fi
+\lstset{basicstyle=\ttfamily\small,columns=fullflexible,keepspaces=true,breaklines=true,showstringspaces=false}
+\hypersetup{hidelinks}
+\makeatother
