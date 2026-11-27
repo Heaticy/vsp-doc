@@ -669,7 +669,40 @@ def test_student_target_refuses_untracked_existing_index(tmp_path, kind):
         (out / "index.html").symlink_to(out / "missing.html")
     with pytest.raises(web_slides.WebSlidesError, match="cannot be proven absent"):
         web_slides._check_student_target(out, "index.html")
-    web_slides._check_student_target(out, "other.html")
+    with pytest.raises(web_slides.WebSlidesError, match="cannot be proven absent"):
+        web_slides._check_student_target(out, "other.html")
+
+
+def test_publish_over_untracked_existing_index_is_incomplete(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "other.html").write_text("other")
+    (out / "index.html").write_text("old teacher deck")
+    (out / "solutions.json").write_text("SECRET")
+    (out / web_slides.MANIFEST).write_text(json.dumps(
+        {"version": 2, "complete": True, "pages": {"other.html": ["other.html"]}}))
+    web_slides._publish(_stage(tmp_path, "s", {"index.html": "new"}), out, "index.html")
+    manifest = json.loads((out / web_slides.MANIFEST).read_text())
+    assert manifest == {"version": 2, "complete": False,
+                        "pages": {"index.html": ["index.html"], "other.html": ["other.html"]}}
+    for name in ("index.html", "other.html"):
+        with pytest.raises(web_slides.WebSlidesError, match="cannot be proven absent") as caught:
+            web_slides._check_student_target(out, name)
+        assert "empty output directory" in str(caught.value)
+
+
+def test_publish_new_named_page_beside_tracked_page_stays_complete(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "a.html").write_text("a")
+    (out / "notes.txt").write_text("mine")
+    (out / web_slides.MANIFEST).write_text(json.dumps(
+        {"version": 2, "complete": True, "pages": {"a.html": ["a.html"]}}))
+    web_slides._publish(_stage(tmp_path, "s", {"b.html": "b"}), out, "b.html")
+    manifest = json.loads((out / web_slides.MANIFEST).read_text())
+    assert manifest == {"version": 2, "complete": True, "pages": {"a.html": ["a.html"], "b.html": ["b.html"]}}
+    web_slides._check_student_target(out, "a.html")
+    web_slides._check_student_target(out, "b.html")
 
 
 # ---- recheck P1: publish pre-flights every target before mutating -------------------

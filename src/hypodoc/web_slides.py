@@ -231,6 +231,25 @@ def _safe_entry(entry: str) -> bool:
             and entry not in {MANIFEST, LEGACY_MANIFEST})
 
 
+def _has_untracked_pages(directory: Path, pages: dict[str, list[str]], index_name: str) -> bool:
+    """Whether ``directory`` holds an entry page that ``pages`` does not account for."""
+    if not directory.is_dir():
+        return False
+    index = directory / index_name
+    if (index.exists() or index.is_symlink()) and index_name not in pages:
+        return True
+    tracked = set(pages) | {entry for entries in pages.values() for entry in entries}
+    return any(entry.suffix.lower() in {".html", ".htm"} and (entry.is_file() or entry.is_symlink())
+               and entry.name not in tracked for entry in directory.iterdir())
+
+
+def _is_trusted_target(directory: Path, state: _ManifestState | None, index_name: str) -> bool:
+    """Whether every earlier file in ``directory`` is provably attributed to a tracked build."""
+    if state is None:
+        return not _has_deck_traces(directory, index_name)
+    return state.complete and not _has_untracked_pages(directory, state.pages, index_name)
+
+
 def _check_student_target(directory: Path, index_name: str) -> None:
     """Refuse a student build over an earlier deck whose files cannot be attributed.
 
@@ -239,20 +258,17 @@ def _check_student_target(directory: Path, index_name: str) -> None:
     would silently survive in the student deck.
     """
     state = _load_manifest_state(directory)
+    if _is_trusted_target(directory, state, index_name):
+        return
     if state is not None:
-        index = directory / index_name
-        untracked_index = (index.exists() or index.is_symlink()) and index_name not in state.pages
-        if state.complete and not untracked_index:
-            return
         raise WebSlidesError(
             f"Refusing to build the student deck into {directory}: its HypoDoc manifest is incomplete, malformed, "
             "or was created over an earlier un-manifested or legacy deck, so historical teacher-only files cannot "
             "be proven absent. Use an empty output directory or clear the old deck first.")
-    if _has_deck_traces(directory, index_name):
-        raise WebSlidesError(
-            f"Refusing to build the student deck into {directory}: it holds an earlier deck without a HypoDoc "
-            "manifest, so teacher-only files cannot be identified and removed. Use an empty output directory "
-            "or clear the old deck first.")
+    raise WebSlidesError(
+        f"Refusing to build the student deck into {directory}: it holds an earlier deck without a HypoDoc "
+        "manifest, so teacher-only files cannot be identified and removed. Use an empty output directory "
+        "or clear the old deck first.")
 
 
 def _current_umask() -> int:
@@ -285,15 +301,14 @@ def _publish(staging: Path, directory: Path, index_name: str) -> None:
     """
     fresh = sorted(path.relative_to(staging).as_posix() for path in staging.rglob("*") if path.is_file())
     state = _load_manifest_state(directory)
+    complete = _is_trusted_target(directory, state, index_name)
     if state is None:
         pages: dict[str, list[str]] = {}
         previous = _legacy_assets(directory)
-        complete = not _has_deck_traces(directory, index_name)
     else:
         pages = dict(state.pages)
         previous = (set(pages.get(index_name, ())) if pages
                     else (_legacy_assets(directory) if not state.complete else set()))
-        complete = state.complete
     others = set().union(*(set(entries) for name, entries in pages.items() if name != index_name))
     stale_entries = (previous - set(fresh)) - others
     ordered = [entry for entry in fresh if entry != index_name] + ([index_name] if index_name in fresh else [])

@@ -330,3 +330,38 @@ def test_teacher_build_refuses_non_file_manifest_before_publishing(runner, cli_a
     assert (out / "index.html").read_bytes() == index and b"Teacher." not in index
     assert (out / "vendor/hypodeck.js").read_bytes() == runtime
     assert not (tmp_path / "elsewhere.json").exists()
+
+
+def test_teacher_rebuild_over_untracked_entry_page_stays_refused_for_students(runner, cli_app, tmp_path):
+    source = _widget_source(tmp_path)
+    out = tmp_path / "out"
+    assert _build(runner, cli_app, source, out / "index.html", "--answer-mode", "teacher").exit_code == 0
+    assert _build(runner, cli_app, source, out / "other.html").exit_code == 0
+    manifest = _manifest(out)
+    assert manifest["complete"] is True and set(manifest["pages"]) == {"index.html", "other.html"}
+    del manifest["pages"]["index.html"]
+    (out / ".hypodoc-web-manifests.json").write_text(json.dumps(manifest))
+    before = (out / "index.html").read_bytes()
+    student = _build(runner, cli_app, source, out / "index.html")
+    assert student.exit_code == 1, student.output
+    assert _json(student)["ok"] is False
+    assert (out / "index.html").read_bytes() == before
+
+    (tmp_path / "revised-solutions.json").write_text('{"secret": 2}')
+    source.write_text(WIDGET_DECK.replace("data=solutions.json", "data=revised-solutions.json"), encoding="utf-8")
+    teacher = _build(runner, cli_app, source, out / "index.html", "--answer-mode", "teacher")
+    assert teacher.exit_code == 0, teacher.output
+    assert _manifest(out)["complete"] is False
+    assert (out / "solutions.json").is_file()
+    before = (out / "index.html").read_bytes()
+    student = _build(runner, cli_app, source, out / "index.html")
+    assert student.exit_code == 1, student.output
+    assert _json(student)["ok"] is False
+    assert "empty output directory" in _json(student)["error"]
+    assert (out / "index.html").read_bytes() == before
+
+    clean = tmp_path / "clean"
+    student = _build(runner, cli_app, source, clean / "index.html")
+    assert student.exit_code == 0, student.output
+    assert _manifest(clean)["complete"] is True
+    assert not (clean / "solutions.json").exists() and not (clean / "revised-solutions.json").exists()
