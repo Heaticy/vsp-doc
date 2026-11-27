@@ -159,3 +159,66 @@ def test_external_theme_scripts_logo_and_si_prefix(runner, cli_app, tmp_path):
     assert "hypo-slide-logo" in html and 'data-logo-dark="assets/' in html
     assert not (out / "theme/private/secret.txt").exists()
     assert "level-bar" not in html
+
+
+COLUMN_SOLUTION = ("::: cols\n::: col\nVISIBLE-COLUMN\n:::\n::: {.col .solution .web-only}\nSOLUTION-COLUMN\n:::\n:::\n")
+
+
+@pytest.mark.parametrize("profile", ["article", "beamer"])
+def test_student_html_drops_solution_column(runner, cli_app, tmp_path, profile):
+    source = tmp_path / "cols.md"
+    body = COLUMN_SOLUTION if profile == "article" else "### Frame\n\n" + COLUMN_SOLUTION
+    source.write_text(f"---\ntitle: Cols\nprofile: {profile}\nlang: en\n---\n\n" + body, encoding="utf-8")
+    out = tmp_path / ("cols.html" if profile == "article" else "deck")
+    result = runner.invoke(cli_app, ["build", str(source), "--format", "html", "-o", str(out)])
+    assert result.exit_code == 0, result.output
+    html = (out if profile == "article" else out / "index.html").read_text(encoding="utf-8")
+    assert "VISIBLE-COLUMN" in html and "SOLUTION-COLUMN" not in html
+
+
+WIDGET_DECK = ("---\ntitle: W\nprofile: beamer\nlang: en\n---\n\n### Frame\n\nIntro.\n\n"
+               "::: solution\n::: {.web widget=answers data=solutions.json}\nFallback.\n:::\n:::\n")
+
+
+def _widget_source(tmp_path):
+    (tmp_path / "solutions.json").write_text('{"secret": 1}')
+    source = tmp_path / "w.md"
+    source.write_text(WIDGET_DECK, encoding="utf-8")
+    return source
+
+
+def test_student_build_refuses_unmanifested_teacher_deck(runner, cli_app, tmp_path):
+    source = _widget_source(tmp_path)
+    out = tmp_path / "deck"
+    teacher = runner.invoke(cli_app, ["build", str(source), "--format", "html", "-o", str(out),
+                                      "--answer-mode", "teacher"])
+    assert teacher.exit_code == 0, teacher.output
+    assert (out / "solutions.json").is_file()
+    (out / ".hypodoc-web-manifests.json").unlink()
+    student = runner.invoke(cli_app, ["build", str(source), "--format", "html", "-o", str(out), "--json"])
+    assert student.exit_code == 1, student.output
+    assert "empty output directory" in _json(student)["error"]
+
+
+def test_student_rebuild_over_managed_teacher_deck_cleans_teacher_files(runner, cli_app, tmp_path):
+    source = _widget_source(tmp_path)
+    out = tmp_path / "deck"
+    assert runner.invoke(cli_app, ["build", str(source), "--format", "html", "-o", str(out),
+                                   "--answer-mode", "teacher"]).exit_code == 0
+    assert (out / "solutions.json").is_file()
+    result = runner.invoke(cli_app, ["build", str(source), "--format", "html", "-o", str(out)])
+    assert result.exit_code == 0, result.output
+    assert not (out / "solutions.json").exists() and "Fallback." not in (out / "index.html").read_text()
+
+
+def test_named_entry_pages_share_one_directory(runner, cli_app, tmp_path):
+    source = tmp_path / "talk.md"
+    source.write_text("---\ntitle: T\nprofile: beamer\nlang: en\n---\n\n### Frame\n\nBody.\n", encoding="utf-8")
+    out = tmp_path / "out"
+    for name in ("a.html", "b.html"):
+        result = runner.invoke(cli_app, ["build", str(source), "--format", "html", "-o", str(out / name)])
+        assert result.exit_code == 0, result.output
+    assert (out / "a.html").is_file() and (out / "b.html").is_file()
+    assert (out / "vendor/hypodeck.js").is_file()
+    manifests = json.loads((out / ".hypodoc-web-manifests.json").read_text())
+    assert set(manifests) == {"a.html", "b.html"}

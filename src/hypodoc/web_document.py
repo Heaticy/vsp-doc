@@ -89,6 +89,7 @@ def build_document_html(
     renderer = HtmlRenderer(context)
     try:
         document = components.pandoc_json(body)
+        document["blocks"] = renderer.prune_hidden(document["blocks"])
         renderer.collect_targets(document["blocks"])
         content = renderer.blocks(document["blocks"])
     except (components.ComponentError, HtmlRenderError) as exc:

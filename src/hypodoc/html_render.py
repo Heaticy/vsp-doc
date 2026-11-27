@@ -132,6 +132,7 @@ class HtmlRenderer:
         self.components = context.theme_config.get("components", {})
         self.photo_styles: list[dict] = []
         self.photo_index = 0
+        self._table_numbers: dict[int, int] = {}
 
     # ---- numbering and references -------------------------------------
     def hidden(self, classes: list[str]) -> bool:
@@ -140,16 +141,40 @@ class HtmlRenderer:
             return True
         return self.ctx.answer_mode == "student" and any(canonical(c) in {"answer", "solution"} for c in classes)
 
+    def prune_hidden(self, value):
+        """Return a copy of the AST without any ``Div`` that ``hidden`` rejects.
+
+        Run before ``collect_targets`` and rendering so that no code path
+        (columns, grids, theme slots, slide splitting) can reach hidden content.
+        """
+        if isinstance(value, list):
+            return [self.prune_hidden(item) for item in value
+                    if not (isinstance(item, dict) and item.get("t") == "Div" and self.hidden(_attrs(item)[1]))]
+        if isinstance(value, dict):
+            return {key: self.prune_hidden(item) for key, item in value.items()}
+        return value
+
     def collect_targets(self, blocks: list) -> None:
-        """Pre-number reference targets in the order ``blocks`` renders them."""
+        """Pre-number reference targets in the order ``blocks`` renders them.
+
+        Table numbers are assigned only here and looked up by ``table`` so the
+        caption label and every reference share one source.
+        """
         counters = {"figure": 0, "table": 0, "question": 0, "note": 0}
+        self._table_numbers = {}
 
         def register(identifier: str, kind: str, number: int) -> None:
             if identifier:
                 self.numbers[identifier] = (kind, number)
 
-        def caption_text(table: dict) -> str:
-            return components.plain(table["c"][1][1]).strip()
+        def caption_text(table: dict) -> bool:
+            return _has_caption_content(table["c"][1][1])
+
+        def number_table(table: dict, *identifiers: str) -> None:
+            counters["table"] += 1
+            self._table_numbers[id(table)] = counters["table"]
+            for identifier in identifiers:
+                register(identifier, "table", counters["table"])
 
         def walk(value, inside_qa=False):
             if isinstance(value, list):
@@ -179,9 +204,7 @@ class HtmlRenderer:
                             caption = str(loaded.get("caption") or "") if isinstance(loaded, dict) else ""
                         inner_id = inner["c"][0][0]
                         if caption or identifier or inner_id:
-                            counters["table"] += 1
-                            register(identifier, "table", counters["table"])
-                            register(inner_id, "table", counters["table"])
+                            number_table(inner, identifier, inner_id)
                         for child in children:
                             if child is not inner:
                                 walk(child, inside_qa)
@@ -207,8 +230,7 @@ class HtmlRenderer:
             if value.get("t") == "Table":
                 identifier = value["c"][0][0]
                 if identifier or caption_text(value):
-                    counters["table"] += 1
-                    register(identifier, "table", counters["table"])
+                    number_table(value, identifier)
             for child in value.values():
                 walk(child, inside_qa)
 
@@ -449,7 +471,7 @@ class HtmlRenderer:
             return "<tr>" + "".join(parts) + "</tr>"
 
         html = ['<div class="hypo-table-wrap"><table class="' + escape(" ".join(["hypo-table", *extra_classes]), quote=True) + '">']
-        number = self.next_number("table") if (caption or identifier) else 0
+        number = self._table_numbers.get(id(node), 0)
         if caption or number:
             label_text = escape(self.number_text("table", number)) if number else ""
             html.append('<caption><span class="hypo-label">' + label_text + "</span> " + caption + "</caption>")
@@ -641,6 +663,8 @@ class HtmlRenderer:
     def columns(self, children) -> str:
         columns = []
         for child in children:
+            if child.get("t") == "Div" and self.hidden(_attrs(child)[1]):
+                continue
             if child.get("t") == "Div" and canonical((_attrs(child)[1] or [""])[0]) == "col":
                 width = _attrs(child)[2].get("width", "")
                 style = ' style="flex:0 0 ' + escape(self.dimension(width) if not width.endswith("%") else width, quote=True) + '"' if width else ""
@@ -658,6 +682,8 @@ class HtmlRenderer:
             elif child.get("t") == "Para" and child["c"] and all(x["t"] in {"Image", "Space", "SoftBreak"} for x in child["c"]):
                 cells.extend(self.image(x["c"]) for x in child["c"] if x["t"] == "Image")
             elif child.get("t") == "Div":
+                if self.hidden(_attrs(child)[1]):
+                    continue
                 cells.append(self.blocks(child["c"][1]) if not _attrs(child)[1] else self.div(child))
             else:
                 cells.append(self.blocks([child]))
@@ -785,6 +811,23 @@ class HtmlRenderer:
                 shutil.copy2(svg, destination)
                 url = destination.relative_to(self.ctx.target).as_posix()
         return '<img class="hypo-tikz" src="' + escape(url, quote=True) + '" alt="Diagram">'
+
+
+_VISIBLE_INLINES = frozenset({"Math", "Image", "Code", "RawInline", "Cite", "Note"})
+
+
+def _has_caption_content(value) -> bool:
+    """Whether a caption renders anything visible, including math, images or code."""
+    if isinstance(value, list):
+        return any(_has_caption_content(item) for item in value)
+    if not isinstance(value, dict):
+        return False
+    kind = value.get("t")
+    if kind == "Str":
+        return bool(str(value.get("c", "")).strip())
+    if kind in _VISIBLE_INLINES:
+        return True
+    return _has_caption_content(value.get("c"))
 
 
 def re_ref(inlines: list) -> bool:

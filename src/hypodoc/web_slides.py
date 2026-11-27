@@ -18,6 +18,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import tempfile
 
 from hypodoc import components, convert, document_options, slides, themes
@@ -40,7 +41,8 @@ class WebBuildResult:
 WEB_SETTINGS = ("widget_tag_prefix", "styles", "scripts", "exclude_globs", "logo", "logo_light", "palette")
 _STRING_SETTINGS = ("widget_tag_prefix", "logo", "logo_light", "palette")
 _LIST_SETTINGS = ("styles", "scripts", "exclude_globs")
-MANIFEST = ".hypodoc-web-manifest.json"
+MANIFEST = ".hypodoc-web-manifests.json"
+LEGACY_MANIFEST = ".hypodoc-web-manifest.json"
 _LEGACY_ASSET = re.compile(r"(?:[0-9a-f]{12}-.+|tikz-[0-9a-f]{16}\.svg)")
 ASPECT_SIZES = {"169": (1920, 1080), "43": (1440, 1080), "1610": (1920, 1200), "54": (1350, 1080),
                 "149": (1680, 1080), "32": (1620, 1080)}
@@ -118,15 +120,42 @@ def _copy_theme_web(theme: Path, destination: Path, exclude: list[str]) -> None:
             shutil.copyfile(origin, target)
 
 
-def _managed_files(directory: Path) -> set[str]:
-    manifest = directory / MANIFEST
-    if manifest.is_file():
+def _entries(values) -> list[str]:
+    if not isinstance(values, list):
+        return []
+    return [entry for entry in values if isinstance(entry, str) and _safe_entry(entry)]
+
+
+def _load_manifests(directory: Path) -> dict[str, list[str]] | None:
+    """Managed files per entry page, or ``None`` when no trusted manifest exists.
+
+    ``.hypodoc-web-manifests.json`` maps each entry page to the files its last
+    build wrote. The older single-list ``.hypodoc-web-manifest.json`` is read
+    as belonging to the one root-level page it lists.
+    """
+    current = directory / MANIFEST
+    if current.is_file():
         try:
-            entries = json.loads(manifest.read_text(encoding="utf-8"))
+            data = json.loads(current.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            entries = []
-        return {entry for entry in entries if isinstance(entry, str) and _safe_entry(entry)}
-    # Decks built before the manifest existed: HypoDoc-named copied assets.
+            return None
+        if not isinstance(data, dict):
+            return None
+        return {name: _entries(values) for name, values in data.items() if isinstance(name, str) and _safe_entry(name)}
+    legacy = directory / LEGACY_MANIFEST
+    if legacy.is_file():
+        try:
+            data = json.loads(legacy.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        entries = _entries(data)
+        pages = [entry for entry in entries if "/" not in entry and entry.lower().endswith((".html", ".htm"))]
+        return {(pages[0] if len(pages) == 1 else "index.html"): entries}
+    return None
+
+
+def _legacy_assets(directory: Path) -> set[str]:
+    """Decks built before any manifest existed: HypoDoc-named copied assets."""
     assets = directory / "assets"
     if not assets.is_dir() or assets.is_symlink():
         return set()
@@ -136,19 +165,67 @@ def _managed_files(directory: Path) -> set[str]:
 
 def _safe_entry(entry: str) -> bool:
     relative = Path(entry)
-    return bool(entry) and not relative.is_absolute() and ".." not in relative.parts and entry != MANIFEST
+    return (bool(entry) and not relative.is_absolute() and ".." not in relative.parts
+            and entry not in {MANIFEST, LEGACY_MANIFEST})
+
+
+def _check_student_target(directory: Path, index_name: str) -> None:
+    """Refuse a student build over an earlier deck whose files cannot be attributed.
+
+    Without a trusted manifest, teacher-only files (answer assets, widget data
+    such as ``solutions.json``) cannot be told apart from user files, so they
+    would silently survive in the student deck.
+    """
+    if _load_manifests(directory) is not None:
+        return
+    traces = [directory / index_name] if (directory / index_name).exists() else []
+    for name in ("vendor", "theme", "assets"):
+        folder = directory / name
+        if folder.is_dir() and any(path.is_file() for path in folder.rglob("*")):
+            traces.append(folder)
+    if traces:
+        raise WebSlidesError(
+            f"Refusing to build the student deck into {directory}: it holds an earlier deck without a HypoDoc "
+            "manifest, so teacher-only files cannot be identified and removed. Use an empty output directory "
+            "or clear the old deck first.")
+
+
+def _current_umask() -> int:
+    mask = os.umask(0)
+    os.umask(mask)
+    return mask
+
+
+def _replace_file(target: Path, write) -> None:
+    """Atomically replace ``target`` while keeping normal publish permissions."""
+    descriptor, temp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
+    os.close(descriptor)
+    try:
+        write(temp_name)
+        mode = stat.S_IMODE(target.stat().st_mode) if target.is_file() else 0o666 & ~_current_umask()
+        os.chmod(temp_name, mode)
+        os.replace(temp_name, target)
+    except Exception:
+        Path(temp_name).unlink(missing_ok=True)
+        raise
 
 
 def _publish(staging: Path, directory: Path, index_name: str) -> None:
     """Replace the managed files of ``directory`` with the staged build.
 
-    Files listed by the previous build's manifest but absent now (for example
-    teacher-only answer images) are removed; unmanaged user files stay.
+    Files listed for ``index_name`` by its previous build but absent now (for
+    example teacher-only answer images) are removed unless another entry page
+    in the same directory still lists them; unmanaged user files stay.
     """
     fresh = sorted(path.relative_to(staging).as_posix() for path in staging.rglob("*") if path.is_file())
-    previous = _managed_files(directory)
+    manifests = _load_manifests(directory)
+    if manifests is None:
+        manifests, previous = {}, _legacy_assets(directory)
+    else:
+        previous = set(manifests.get(index_name, ()))
+    others = set().union(*(set(entries) for name, entries in manifests.items() if name != index_name))
     root = directory.resolve()
-    for entry in sorted(previous - set(fresh)):
+    for entry in sorted((previous - set(fresh)) - others):
         stale = directory / entry
         if stale.is_file() and not stale.is_symlink() and stale.resolve().is_relative_to(root):
             stale.unlink()
@@ -167,15 +244,11 @@ def _publish(staging: Path, directory: Path, index_name: str) -> None:
         if target.is_symlink() or target.is_dir():
             raise WebSlidesError(f"Refusing to replace non-file output path: {target}")
         target.parent.mkdir(parents=True, exist_ok=True)
-        descriptor, temp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
-        os.close(descriptor)
-        try:
-            shutil.copyfile(staging / entry, temp_name)
-            os.replace(temp_name, target)
-        except Exception:
-            Path(temp_name).unlink(missing_ok=True)
-            raise
-    (directory / MANIFEST).write_text(json.dumps(fresh, indent=0), encoding="utf-8")
+        _replace_file(target, lambda temp, origin=staging / entry: shutil.copyfile(origin, temp))
+    manifests[index_name] = fresh
+    payload = json.dumps(dict(sorted(manifests.items())), indent=1)
+    _replace_file(directory / MANIFEST, lambda temp: Path(temp).write_text(payload, encoding="utf-8"))
+    (directory / LEGACY_MANIFEST).unlink(missing_ok=True)
 
 
 def copy_runtime(directory: Path, *, reveal: bool) -> None:
@@ -221,6 +294,8 @@ def build_html(
     metadata = load_frontmatter(source)
     lang = convert.document_language(source)
 
+    if opts.answer_mode == "student":
+        _check_student_target(directory, index.name)
     directory.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".hypodoc-web-", dir=directory) as staging_name:
         staging = Path(staging_name)
@@ -245,6 +320,7 @@ def _render_deck(source, directory, index, opts, selected, config, settings, met
         document = components.pandoc_json(normalized)
     except components.ComponentError as exc:
         raise WebSlidesError(str(exc)) from exc
+    document["blocks"] = renderer.prune_hidden(document["blocks"])
     renderer.collect_targets(document["blocks"])
 
     frames, section, subsection = [], "", ""

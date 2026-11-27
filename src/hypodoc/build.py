@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -232,7 +233,8 @@ def _keep_work_dir(
     The compiled PDF is never copied: the target PDF is written only by
     ``_replace_pdf`` after the strict check. Files the user owns (anything
     not written by an earlier ``--keep-temp`` copy, the source and the
-    target) are never overwritten; on a clash the copy goes to a fresh
+    target, plus any earlier copy whose content no longer matches the digest
+    recorded in the manifest) are never overwritten; on a clash the copy goes to a fresh
     ``<label>-debug-*`` subdirectory instead.
     """
     if keep_temp is None:
@@ -246,29 +248,53 @@ def _keep_work_dir(
     )
     protected = {Path(path).resolve() for path in protected_paths}
     manifest_path = destination / KEEP_MANIFEST
-    try:
-        owned = set(json.loads(manifest_path.read_text(encoding="utf-8")))
-    except (OSError, ValueError, TypeError):
-        owned = set()
+    owned = _read_keep_manifest(manifest_path)
 
-    def clashes(root: Path, known: set[str]) -> bool:
+    def clashes(root: Path, known: dict[str, str]) -> bool:
         for relative in files:
             candidate = root / relative
             if candidate.resolve() in protected or candidate.is_symlink():
                 return True
-            if (candidate.exists() or candidate.is_symlink()) and relative.as_posix() not in known:
+            if not candidate.exists():
+                continue
+            digest = known.get(relative.as_posix())
+            if digest is None or not candidate.is_file() or _sha256(candidate) != digest:
                 return True
         return False
 
     if clashes(destination, owned):
         destination = Path(tempfile.mkdtemp(prefix=f"{label}-debug-{os.getpid()}-", dir=destination))
-        manifest_path, owned = destination / KEEP_MANIFEST, set()
+        manifest_path, owned = destination / KEEP_MANIFEST, {}
     for relative in files:
         copy = destination / relative
         copy.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(work_dir / relative, copy)
-    manifest_path.write_text(json.dumps(sorted(owned | {r.as_posix() for r in files})), encoding="utf-8")
+        owned[relative.as_posix()] = _sha256(copy)
+    manifest_path.write_text(json.dumps(dict(sorted(owned.items())), indent=2), encoding="utf-8")
     return destination
+
+
+def _read_keep_manifest(path: Path) -> dict[str, str]:
+    """Return ``{relative_posix: sha256}`` for files an earlier copy wrote.
+
+    The legacy list format carries no digests, so none of its entries can be
+    proven unchanged and none are treated as owned.
+    """
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {key: value for key, value in data.items() if isinstance(key, str) and isinstance(value, str)}
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 16), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _normalize_paper(paper: str) -> str:

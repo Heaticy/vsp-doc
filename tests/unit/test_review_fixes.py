@@ -375,3 +375,129 @@ def test_build_html_bad_theme_web_settings_report_json(runner, cli_app, tmp_path
     assert result.exit_code == 1, result.output
     payload = json.loads(result.stdout.strip().splitlines()[-1])
     assert payload["ok"] is False and "styles" in payload["error"]
+
+
+# ---- recheck P0: --keep-temp ownership is content-bound ---------------------------
+def test_keep_temp_does_not_overwrite_user_rewritten_file(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "document.tex").write_text("generated-1")
+    keep = tmp_path / "keep"
+    assert build._keep_work_dir(work, keep) == keep.resolve()
+    manifest = json.loads((keep / build.KEEP_MANIFEST).read_text())
+    assert isinstance(manifest, dict) and len(manifest["document.tex"]) == 64
+    (keep / "document.tex").write_text("USER EXPORT")
+    (work / "document.tex").write_text("generated-2")
+    kept = build._keep_work_dir(work, keep, label="doc")
+    assert (keep / "document.tex").read_text() == "USER EXPORT"
+    assert kept.parent == keep.resolve() and kept.name.startswith(f"doc-debug-{os.getpid()}-")
+    assert (kept / "document.tex").read_text() == "generated-2"
+
+
+def test_keep_temp_legacy_list_manifest_is_not_trusted(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "document.tex").write_text("generated")
+    keep = tmp_path / "keep"
+    keep.mkdir()
+    (keep / "document.tex").write_text("USER")
+    (keep / build.KEEP_MANIFEST).write_text(json.dumps(["document.tex"]))
+    kept = build._keep_work_dir(work, keep)
+    assert (keep / "document.tex").read_text() == "USER" and kept != keep.resolve()
+
+
+# ---- recheck P1: hidden blocks are pruned before every code path --------------------
+def test_student_html_prunes_solution_column(tmp_path):
+    blocks = [div("cols", [div("col", [para("VISIBLE")]),
+                           div(["col", "solution", "web-only"], [para("SOLUTION-COLUMN")])]),
+              div("grid", [div(["answer"], [para("GRID-ANSWER")])])]
+    context = RenderContext(source=tmp_path / "doc.md", target=tmp_path, answer_mode="student")
+    (tmp_path / "doc.md").write_text("# doc\n")
+    renderer = HtmlRenderer(context)
+    pruned = renderer.prune_hidden(blocks)
+    assert "SOLUTION-COLUMN" not in json.dumps(pruned) and "GRID-ANSWER" not in json.dumps(pruned)
+    html, _ = render(tmp_path, blocks, answer_mode="student")
+    assert "VISIBLE" in html and "SOLUTION-COLUMN" not in html and "GRID-ANSWER" not in html
+    teacher, _ = render(tmp_path, blocks, answer_mode="teacher")
+    assert "SOLUTION-COLUMN" in teacher
+
+
+# ---- recheck P1: math-only table caption is numbered once -------------------------
+def test_math_only_caption_table_numbering_matches_references(tmp_path):
+    math_table = table()
+    math_table["c"][1][1] = [{"t": "Plain", "c": [{"t": "Math", "c": [{"t": "InlineMath"}, "x"]}]}]
+    blocks = [math_table, div("table", [table()], identifier="t2", caption="Second"), link("t2")]
+    html, context = render(tmp_path, blocks, lang="en")
+    assert "Table 1</span> " in html and "Table 2</span> Second" in html
+    assert '<a class="hypo-ref" href="#t2">Table 2</a>' in html
+    assert "Table 3" not in html and not context.diagnostics
+
+
+# ---- recheck P1: per-entry manifests ----------------------------------------------
+def _stage(root, name, files):
+    stage = root / name
+    for entry, text in files.items():
+        (stage / entry).parent.mkdir(parents=True, exist_ok=True)
+        (stage / entry).write_text(text)
+    return stage
+
+
+def test_publish_keeps_sibling_entry_pages(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    web_slides._publish(_stage(tmp_path, "a1", {"a.html": "a", "assets/a-only.png": "a", "vendor/x.js": "x"}),
+                        out, "a.html")
+    web_slides._publish(_stage(tmp_path, "b1", {"b.html": "b", "assets/b-only.png": "b", "vendor/x.js": "x"}),
+                        out, "b.html")
+    assert (out / "a.html").read_text() == "a" and (out / "b.html").read_text() == "b"
+    assert (out / "assets/a-only.png").is_file() and (out / "assets/b-only.png").is_file()
+    web_slides._publish(_stage(tmp_path, "a2", {"a.html": "a2"}), out, "a.html")
+    assert not (out / "assets/a-only.png").exists()
+    assert (out / "vendor/x.js").is_file() and (out / "assets/b-only.png").is_file()
+    assert (out / "b.html").read_text() == "b"
+    web_slides._publish(_stage(tmp_path, "b2", {"b.html": "b2"}), out, "b.html")
+    assert not (out / "vendor").exists() and not (out / "assets").exists()
+    manifests = json.loads((out / web_slides.MANIFEST).read_text())
+    assert manifests == {"a.html": ["a.html"], "b.html": ["b.html"]}
+
+
+def test_publish_migrates_legacy_single_manifest(tmp_path):
+    out = tmp_path / "out"
+    (out / "assets").mkdir(parents=True)
+    (out / "index.html").write_text("old")
+    (out / "assets/answer.png").write_text("old")
+    (out / web_slides.LEGACY_MANIFEST).write_text(json.dumps(["assets/answer.png", "index.html"]))
+    web_slides._publish(_stage(tmp_path, "s", {"index.html": "new"}), out, "index.html")
+    assert not (out / "assets/answer.png").exists() and not (out / web_slides.LEGACY_MANIFEST).exists()
+    assert json.loads((out / web_slides.MANIFEST).read_text()) == {"index.html": ["index.html"]}
+
+
+# ---- recheck P1: student build refuses untrusted old decks --------------------------
+def test_student_target_without_manifest_is_refused(tmp_path):
+    out = tmp_path / "deck"
+    out.mkdir()
+    web_slides._check_student_target(out, "index.html")
+    (out / "notes.txt").write_text("mine")
+    web_slides._check_student_target(out, "index.html")
+    (out / "index.html").write_text("old teacher deck")
+    (out / "solutions.json").write_text("SECRET")
+    with pytest.raises(web_slides.WebSlidesError, match="empty output directory"):
+        web_slides._check_student_target(out, "index.html")
+    (out / web_slides.MANIFEST).write_text(json.dumps({"index.html": ["index.html", "solutions.json"]}))
+    web_slides._check_student_target(out, "index.html")
+
+
+# ---- recheck P1: published files keep normal permissions ----------------------------
+def test_publish_files_are_world_readable_under_umask_022(tmp_path):
+    previous = os.umask(0o022)
+    try:
+        out = tmp_path / "out"
+        out.mkdir()
+        web_slides._publish(_stage(tmp_path, "s1", {"index.html": "one", "vendor/x.js": "x"}), out, "index.html")
+        assert (out / "index.html").stat().st_mode & 0o777 == 0o644
+        assert (out / "vendor/x.js").stat().st_mode & 0o777 == 0o644
+        os.chmod(out / "index.html", 0o664)
+        web_slides._publish(_stage(tmp_path, "s2", {"index.html": "two"}), out, "index.html")
+        assert (out / "index.html").stat().st_mode & 0o777 == 0o664
+    finally:
+        os.umask(previous)
