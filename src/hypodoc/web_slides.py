@@ -43,6 +43,7 @@ _STRING_SETTINGS = ("widget_tag_prefix", "logo", "logo_light", "palette")
 _LIST_SETTINGS = ("styles", "scripts", "exclude_globs")
 MANIFEST = ".hypodoc-web-manifests.json"
 LEGACY_MANIFEST = ".hypodoc-web-manifest.json"
+MANIFEST_VERSION = 2
 _LEGACY_ASSET = re.compile(r"(?:[0-9a-f]{12}-.+|tikz-[0-9a-f]{16}\.svg)")
 ASPECT_SIZES = {"169": (1920, 1080), "43": (1440, 1080), "1610": (1920, 1200), "54": (1350, 1080),
                 "149": (1680, 1080), "32": (1620, 1080)}
@@ -126,32 +127,74 @@ def _entries(values) -> list[str]:
     return [entry for entry in values if isinstance(entry, str) and _safe_entry(entry)]
 
 
-def _load_manifests(directory: Path) -> dict[str, list[str]] | None:
-    """Managed files per entry page, or ``None`` when no trusted manifest exists.
+@dataclass(frozen=True)
+class _ManifestState:
+    pages: dict[str, list[str]]
+    complete: bool
 
-    ``.hypodoc-web-manifests.json`` maps each entry page to the files its last
-    build wrote. The older single-list ``.hypodoc-web-manifest.json`` is read
-    as belonging to the one root-level page it lists.
+
+def _read_json(path: Path):
+    if path.is_symlink() or not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _load_manifest_state(directory: Path) -> _ManifestState | None:
+    """Managed files per entry page, or ``None`` when no manifest exists at all.
+
+    ``.hypodoc-web-manifests.json`` (version 2) maps each entry page to the
+    files its last build wrote and records whether the directory's history is
+    fully tracked (``complete``): only manifests started in a clean directory
+    prove that no older, untracked teacher-only file remains. Unversioned,
+    malformed or legacy single-list ``.hypodoc-web-manifest.json`` manifests
+    are still used for cleanup but are never complete.
     """
-    current = directory / MANIFEST
-    if current.is_file():
-        try:
-            data = json.loads(current.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
-        if not isinstance(data, dict):
-            return None
-        return {name: _entries(values) for name, values in data.items() if isinstance(name, str) and _safe_entry(name)}
     legacy = directory / LEGACY_MANIFEST
-    if legacy.is_file():
-        try:
-            data = json.loads(legacy.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
+    legacy_present = legacy.exists() or legacy.is_symlink()
+    current = directory / MANIFEST
+    if current.exists() or current.is_symlink():
+        data = _read_json(current)
+        if not isinstance(data, dict):
+            return _ManifestState({}, complete=False)
+        if "version" in data:
+            if (data.get("version") == MANIFEST_VERSION and isinstance(data.get("pages"), dict)
+                    and isinstance(data.get("complete"), bool)):
+                return _ManifestState(_page_entries(data["pages"]), complete=data["complete"] and not legacy_present)
+            return _ManifestState({}, complete=False)
+        return _ManifestState(_page_entries(data), complete=False)
+    if legacy_present:
+        data = _read_json(legacy)
+        if not isinstance(data, list):
+            return _ManifestState({}, complete=False)
         entries = _entries(data)
         pages = [entry for entry in entries if "/" not in entry and entry.lower().endswith((".html", ".htm"))]
-        return {(pages[0] if len(pages) == 1 else "index.html"): entries}
+        return _ManifestState({(pages[0] if len(pages) == 1 else "index.html"): entries}, complete=False)
     return None
+
+
+def _page_entries(data: dict) -> dict[str, list[str]]:
+    return {name: _entries(values) for name, values in data.items() if isinstance(name, str) and _safe_entry(name)}
+
+
+def _has_deck_traces(directory: Path, index_name: str) -> bool:
+    """Whether ``directory`` already holds files that look like an earlier deck."""
+    if not directory.is_dir():
+        return False
+    index = directory / index_name
+    if index.exists() or index.is_symlink():
+        return True
+    if any(entry.suffix.lower() in {".html", ".htm"} and (entry.is_file() or entry.is_symlink())
+           for entry in directory.iterdir()):
+        return True
+    for name in ("vendor", "theme", "assets"):
+        folder = directory / name
+        if folder.is_symlink() or (folder.is_dir()
+                                   and any(path.is_file() or path.is_symlink() for path in folder.rglob("*"))):
+            return True
+    return False
 
 
 def _legacy_assets(directory: Path) -> set[str]:
@@ -172,18 +215,19 @@ def _safe_entry(entry: str) -> bool:
 def _check_student_target(directory: Path, index_name: str) -> None:
     """Refuse a student build over an earlier deck whose files cannot be attributed.
 
-    Without a trusted manifest, teacher-only files (answer assets, widget data
+    Without a complete manifest, teacher-only files (answer assets, widget data
     such as ``solutions.json``) cannot be told apart from user files, so they
     would silently survive in the student deck.
     """
-    if _load_manifests(directory) is not None:
-        return
-    traces = [directory / index_name] if (directory / index_name).exists() else []
-    for name in ("vendor", "theme", "assets"):
-        folder = directory / name
-        if folder.is_dir() and any(path.is_file() for path in folder.rglob("*")):
-            traces.append(folder)
-    if traces:
+    state = _load_manifest_state(directory)
+    if state is not None:
+        if state.complete:
+            return
+        raise WebSlidesError(
+            f"Refusing to build the student deck into {directory}: its HypoDoc manifest was migrated from or "
+            "created over an earlier un-manifested or legacy deck, so historical teacher-only files cannot be "
+            "proven absent. Use an empty output directory or clear the old deck first.")
+    if _has_deck_traces(directory, index_name):
         raise WebSlidesError(
             f"Refusing to build the student deck into {directory}: it holds an earlier deck without a HypoDoc "
             "manifest, so teacher-only files cannot be identified and removed. Use an empty output directory "
@@ -218,12 +262,17 @@ def _publish(staging: Path, directory: Path, index_name: str) -> None:
     in the same directory still lists them; unmanaged user files stay.
     """
     fresh = sorted(path.relative_to(staging).as_posix() for path in staging.rglob("*") if path.is_file())
-    manifests = _load_manifests(directory)
-    if manifests is None:
-        manifests, previous = {}, _legacy_assets(directory)
+    state = _load_manifest_state(directory)
+    if state is None:
+        pages: dict[str, list[str]] = {}
+        previous = _legacy_assets(directory)
+        complete = not _has_deck_traces(directory, index_name)
     else:
-        previous = set(manifests.get(index_name, ()))
-    others = set().union(*(set(entries) for name, entries in manifests.items() if name != index_name))
+        pages = dict(state.pages)
+        previous = (set(pages.get(index_name, ())) if pages
+                    else (_legacy_assets(directory) if not state.complete else set()))
+        complete = state.complete
+    others = set().union(*(set(entries) for name, entries in pages.items() if name != index_name))
     root = directory.resolve()
     for entry in sorted((previous - set(fresh)) - others):
         stale = directory / entry
@@ -245,10 +294,16 @@ def _publish(staging: Path, directory: Path, index_name: str) -> None:
             raise WebSlidesError(f"Refusing to replace non-file output path: {target}")
         target.parent.mkdir(parents=True, exist_ok=True)
         _replace_file(target, lambda temp, origin=staging / entry: shutil.copyfile(origin, temp))
-    manifests[index_name] = fresh
-    payload = json.dumps(dict(sorted(manifests.items())), indent=1)
-    _replace_file(directory / MANIFEST, lambda temp: Path(temp).write_text(payload, encoding="utf-8"))
-    (directory / LEGACY_MANIFEST).unlink(missing_ok=True)
+    pages[index_name] = fresh
+    manifest_path = directory / MANIFEST
+    if manifest_path.is_symlink() or manifest_path.is_dir():
+        raise WebSlidesError(f"Refusing to replace non-file output path: {manifest_path}")
+    payload = json.dumps({"version": MANIFEST_VERSION, "complete": complete, "pages": dict(sorted(pages.items()))},
+                         indent=1)
+    _replace_file(manifest_path, lambda temp: Path(temp).write_text(payload, encoding="utf-8"))
+    legacy_path = directory / LEGACY_MANIFEST
+    if legacy_path.is_file() and not legacy_path.is_symlink():
+        legacy_path.unlink()
 
 
 def copy_runtime(directory: Path, *, reveal: bool) -> None:

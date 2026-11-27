@@ -220,5 +220,66 @@ def test_named_entry_pages_share_one_directory(runner, cli_app, tmp_path):
         assert result.exit_code == 0, result.output
     assert (out / "a.html").is_file() and (out / "b.html").is_file()
     assert (out / "vendor/hypodeck.js").is_file()
-    manifests = json.loads((out / ".hypodoc-web-manifests.json").read_text())
-    assert set(manifests) == {"a.html", "b.html"}
+    manifest = json.loads((out / ".hypodoc-web-manifests.json").read_text())
+    assert manifest["version"] == 2 and manifest["complete"] is True
+    assert set(manifest["pages"]) == {"a.html", "b.html"}
+
+
+def _build(runner, cli_app, source, out, *extra):
+    return runner.invoke(cli_app, ["build", str(source), "--format", "html", "-o", str(out), "--json", *extra])
+
+
+def _manifest(out):
+    return json.loads((out / ".hypodoc-web-manifests.json").read_text())
+
+
+def test_renamed_widget_data_over_unmanifested_teacher_deck_stays_refused(runner, cli_app, tmp_path):
+    source = _widget_source(tmp_path)
+    out = tmp_path / "deck"
+    assert _build(runner, cli_app, source, out, "--answer-mode", "teacher").exit_code == 0
+    (out / ".hypodoc-web-manifests.json").unlink()
+    (tmp_path / "revised-solutions.json").write_text('{"secret": 2}')
+    source.write_text(WIDGET_DECK.replace("data=solutions.json", "data=revised-solutions.json"), encoding="utf-8")
+    teacher = _build(runner, cli_app, source, out, "--answer-mode", "teacher")
+    assert teacher.exit_code == 0, teacher.output
+    assert (out / "solutions.json").is_file() and (out / "revised-solutions.json").is_file()
+    assert _manifest(out)["complete"] is False
+    before = (out / "index.html").read_text()
+    student = _build(runner, cli_app, source, out)
+    assert student.exit_code == 1, student.output
+    assert "empty output directory" in _json(student)["error"]
+    assert (out / "index.html").read_text() == before
+
+    clean = tmp_path / "clean"
+    student = _build(runner, cli_app, source, clean)
+    assert student.exit_code == 0, student.output
+    assert not (clean / "solutions.json").exists() and not (clean / "revised-solutions.json").exists()
+    assert _manifest(clean)["complete"] is True
+    assert _build(runner, cli_app, source, clean, "--answer-mode", "teacher").exit_code == 0
+    assert (clean / "revised-solutions.json").is_file()
+    student = _build(runner, cli_app, source, clean)
+    assert student.exit_code == 0, student.output
+    assert not (clean / "revised-solutions.json").exists() and _manifest(clean)["complete"] is True
+
+
+def test_legacy_manifest_omitting_widget_data_stays_refused(runner, cli_app, tmp_path):
+    source = _widget_source(tmp_path)
+    out = tmp_path / "deck"
+    assert _build(runner, cli_app, source, out, "--answer-mode", "teacher").exit_code == 0
+    (out / ".hypodoc-web-manifests.json").unlink()
+    (out / ".hypodoc-web-manifest.json").write_text(json.dumps(["index.html", "vendor/hypodeck.js"]))
+    before = (out / "index.html").read_text()
+    student = _build(runner, cli_app, source, out)
+    assert student.exit_code == 1, student.output
+    assert "empty output directory" in _json(student)["error"]
+    assert (out / "index.html").read_text() == before
+
+    teacher = _build(runner, cli_app, source, out, "--answer-mode", "teacher")
+    assert teacher.exit_code == 0, teacher.output
+    assert not (out / ".hypodoc-web-manifest.json").exists()
+    assert _manifest(out)["version"] == 2 and _manifest(out)["complete"] is False
+    before = (out / "index.html").read_text()
+    student = _build(runner, cli_app, source, out)
+    assert student.exit_code == 1, student.output
+    assert "empty output directory" in _json(student)["error"]
+    assert (out / "index.html").read_text() == before and (out / "solutions.json").is_file()

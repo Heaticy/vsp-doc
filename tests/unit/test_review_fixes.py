@@ -298,6 +298,8 @@ def test_publish_cleans_legacy_assets_without_manifest(tmp_path):
     web_slides._publish(stage, deck, "index.html")
     assert not (deck / "assets/0123456789ab-answer.png").exists()
     assert (deck / "assets/user-photo.png").is_file()
+    manifest = json.loads((deck / web_slides.MANIFEST).read_text())
+    assert manifest == {"version": 2, "complete": False, "pages": {"index.html": ["index.html"]}}
 
 
 # ---- P1-10 watch / P2-1 preview -------------------------------------------------------
@@ -458,7 +460,7 @@ def test_publish_keeps_sibling_entry_pages(tmp_path):
     web_slides._publish(_stage(tmp_path, "b2", {"b.html": "b2"}), out, "b.html")
     assert not (out / "vendor").exists() and not (out / "assets").exists()
     manifests = json.loads((out / web_slides.MANIFEST).read_text())
-    assert manifests == {"a.html": ["a.html"], "b.html": ["b.html"]}
+    assert manifests == {"version": 2, "complete": True, "pages": {"a.html": ["a.html"], "b.html": ["b.html"]}}
 
 
 def test_publish_migrates_legacy_single_manifest(tmp_path):
@@ -469,7 +471,8 @@ def test_publish_migrates_legacy_single_manifest(tmp_path):
     (out / web_slides.LEGACY_MANIFEST).write_text(json.dumps(["assets/answer.png", "index.html"]))
     web_slides._publish(_stage(tmp_path, "s", {"index.html": "new"}), out, "index.html")
     assert not (out / "assets/answer.png").exists() and not (out / web_slides.LEGACY_MANIFEST).exists()
-    assert json.loads((out / web_slides.MANIFEST).read_text()) == {"index.html": ["index.html"]}
+    assert json.loads((out / web_slides.MANIFEST).read_text()) == {
+        "version": 2, "complete": False, "pages": {"index.html": ["index.html"]}}
 
 
 # ---- recheck P1: student build refuses untrusted old decks --------------------------
@@ -483,8 +486,134 @@ def test_student_target_without_manifest_is_refused(tmp_path):
     (out / "solutions.json").write_text("SECRET")
     with pytest.raises(web_slides.WebSlidesError, match="empty output directory"):
         web_slides._check_student_target(out, "index.html")
-    (out / web_slides.MANIFEST).write_text(json.dumps({"index.html": ["index.html", "solutions.json"]}))
+    (out / web_slides.MANIFEST).write_text(json.dumps(
+        {"version": 2, "complete": True, "pages": {"index.html": ["index.html", "solutions.json"]}}))
     web_slides._check_student_target(out, "index.html")
+
+
+# ---- recheck P1: manifest provenance ------------------------------------------------
+def test_publish_into_clean_directory_writes_complete_v2_manifest(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "README.txt").write_text("mine")
+    web_slides._publish(_stage(tmp_path, "s", {"index.html": "x", "vendor/x.js": "x"}), out, "index.html")
+    manifest = json.loads((out / web_slides.MANIFEST).read_text())
+    assert manifest == {"version": 2, "complete": True, "pages": {"index.html": ["index.html", "vendor/x.js"]}}
+    web_slides._check_student_target(out, "index.html")
+
+
+@pytest.mark.parametrize("trace", ["index.html", "other.HTM", "vendor/old.js", "theme/a.css", "assets/a.png"])
+def test_publish_over_unmanifested_deck_traces_is_incomplete(tmp_path, trace):
+    out = tmp_path / "out"
+    (out / trace).parent.mkdir(parents=True, exist_ok=True)
+    (out / trace).write_text("old")
+    assert web_slides._has_deck_traces(out, "index.html")
+    web_slides._publish(_stage(tmp_path, "s", {"index.html": "new"}), out, "index.html")
+    assert json.loads((out / web_slides.MANIFEST).read_text())["complete"] is False
+    web_slides._publish(_stage(tmp_path, "s2", {"index.html": "newer"}), out, "index.html")
+    assert json.loads((out / web_slides.MANIFEST).read_text())["complete"] is False
+    with pytest.raises(web_slides.WebSlidesError, match="cannot be proven absent"):
+        web_slides._check_student_target(out, "index.html")
+
+
+def test_has_deck_traces_ignores_user_files_and_empty_folders(tmp_path):
+    out = tmp_path / "out"
+    assert not web_slides._has_deck_traces(out, "index.html")
+    (out / "vendor/empty").mkdir(parents=True)
+    (out / "notes.txt").write_text("mine")
+    assert not web_slides._has_deck_traces(out, "index.html")
+    (out / "page.html").symlink_to(out / "missing.html")
+    assert web_slides._has_deck_traces(out, "index.html")
+
+
+def test_migrating_legacy_manifest_is_incomplete_and_removes_it(tmp_path):
+    out = tmp_path / "out"
+    (out / "vendor").mkdir(parents=True)
+    (out / "index.html").write_text("old")
+    (out / "vendor/hypodeck.js").write_text("old")
+    (out / "solutions.json").write_text("SECRET")
+    (out / web_slides.LEGACY_MANIFEST).write_text(json.dumps(["index.html", "vendor/hypodeck.js"]))
+    state = web_slides._load_manifest_state(out)
+    assert state == web_slides._ManifestState({"index.html": ["index.html", "vendor/hypodeck.js"]}, complete=False)
+    with pytest.raises(web_slides.WebSlidesError, match="cannot be proven absent"):
+        web_slides._check_student_target(out, "index.html")
+    web_slides._publish(_stage(tmp_path, "s", {"index.html": "new"}), out, "index.html")
+    assert not (out / web_slides.LEGACY_MANIFEST).exists() and not (out / "vendor").exists()
+    assert json.loads((out / web_slides.MANIFEST).read_text()) == {
+        "version": 2, "complete": False, "pages": {"index.html": ["index.html"]}}
+    with pytest.raises(web_slides.WebSlidesError, match="cannot be proven absent"):
+        web_slides._check_student_target(out, "index.html")
+
+
+@pytest.mark.parametrize("legacy", ["not json", json.dumps({"index.html": ["index.html"]})])
+def test_malformed_legacy_manifest_is_incomplete(tmp_path, legacy):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / web_slides.LEGACY_MANIFEST).write_text(legacy)
+    assert web_slides._load_manifest_state(out) == web_slides._ManifestState({}, complete=False)
+    with pytest.raises(web_slides.WebSlidesError, match="cannot be proven absent"):
+        web_slides._check_student_target(out, "index.html")
+
+
+def test_unversioned_manifest_loads_as_incomplete(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / web_slides.MANIFEST).write_text(json.dumps({"index.html": ["index.html", "solutions.json"]}))
+    state = web_slides._load_manifest_state(out)
+    assert state == web_slides._ManifestState({"index.html": ["index.html", "solutions.json"]}, complete=False)
+    with pytest.raises(web_slides.WebSlidesError, match="cannot be proven absent"):
+        web_slides._check_student_target(out, "index.html")
+    web_slides._publish(_stage(tmp_path, "s", {"index.html": "new"}), out, "index.html")
+    assert json.loads((out / web_slides.MANIFEST).read_text())["complete"] is False
+
+
+@pytest.mark.parametrize("payload", [
+    "not json",
+    json.dumps(["index.html"]),
+    json.dumps({"version": 99, "complete": True, "pages": {"index.html": ["index.html"]}}),
+    json.dumps({"version": 2, "complete": "yes", "pages": {"index.html": ["index.html"]}}),
+    json.dumps({"version": 2, "complete": True, "pages": ["index.html"]}),
+    json.dumps({"version": 2, "pages": {"index.html": ["index.html"]}}),
+    json.dumps({"version": None, "complete": ["x"], "pages": ["y"]}),
+])
+def test_malformed_versioned_manifest_is_incomplete(tmp_path, payload):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / web_slides.MANIFEST).write_text(payload)
+    assert web_slides._load_manifest_state(out) == web_slides._ManifestState({}, complete=False)
+    with pytest.raises(web_slides.WebSlidesError, match="cannot be proven absent"):
+        web_slides._check_student_target(out, "index.html")
+    web_slides._publish(_stage(tmp_path, "s", {"index.html": "new"}), out, "index.html")
+    manifest = json.loads((out / web_slides.MANIFEST).read_text())
+    assert manifest == {"version": 2, "complete": False, "pages": {"index.html": ["index.html"]}}
+
+
+def test_complete_manifest_with_legacy_manifest_present_is_incomplete(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / web_slides.MANIFEST).write_text(json.dumps(
+        {"version": 2, "complete": True, "pages": {"index.html": ["index.html"]}}))
+    web_slides._check_student_target(out, "index.html")
+    (out / web_slides.LEGACY_MANIFEST).symlink_to(out / "elsewhere.json")
+    assert web_slides._load_manifest_state(out).complete is False
+    with pytest.raises(web_slides.WebSlidesError, match="cannot be proven absent"):
+        web_slides._check_student_target(out, "index.html")
+    (out / web_slides.LEGACY_MANIFEST).unlink()
+    (out / web_slides.LEGACY_MANIFEST).write_text(json.dumps(["index.html"]))
+    with pytest.raises(web_slides.WebSlidesError, match="cannot be proven absent"):
+        web_slides._check_student_target(out, "index.html")
+
+
+def test_symlinked_manifest_is_incomplete_and_not_replaced(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    target = tmp_path / "outside.json"
+    target.write_text(json.dumps({"version": 2, "complete": True, "pages": {}}))
+    (out / web_slides.MANIFEST).symlink_to(target)
+    assert web_slides._load_manifest_state(out) == web_slides._ManifestState({}, complete=False)
+    with pytest.raises(web_slides.WebSlidesError, match="non-file output path"):
+        web_slides._publish(_stage(tmp_path, "s", {"index.html": "new"}), out, "index.html")
+    assert json.loads(target.read_text())["complete"] is True
 
 
 # ---- recheck P1: published files keep normal permissions ----------------------------
