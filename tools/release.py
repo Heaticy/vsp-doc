@@ -52,11 +52,17 @@ def write_guides_kit(kit):
     """Zip README, Docs and the self-contained Skills/hypodoc directory."""
     with zipfile.ZipFile(kit, "w", zipfile.ZIP_DEFLATED) as archive:
         paths = [ROOT / "README.md", ROOT / "LICENSE", ROOT / "CHANGELOG.md"]
+        paths += [p for p in (ROOT / "assets" / "readme").glob("*") if p.is_file()]
+        # Keep every local README link (images, ROADMAP, notices) working inside the zip.
+        for link in re.findall(r"\]\(((?!https?:|#)[^)\s#]+)", (ROOT / "README.md").read_text(encoding="utf-8")):
+            linked = (ROOT / link).resolve()
+            if linked.is_file() and linked.is_relative_to(ROOT) and linked not in paths:
+                paths.append(linked)
         paths += [p for p in (ROOT / "Docs").glob("*.md") if p.name != "security.md"]
         paths += [p for p in (ROOT / "Skills" / "hypodoc").rglob("*") if p.is_file()]
         if (ROOT / "Skills" / "README.md").is_file():
             paths.append(ROOT / "Skills" / "README.md")
-        for path in sorted(paths):
+        for path in sorted({Path(p).resolve() for p in paths}):
             archive.write(path, path.relative_to(ROOT))
     return kit
 

@@ -1,0 +1,377 @@
+"""Regression tests for the rearch review findings that need no TeX toolchain."""
+import json
+import os
+from pathlib import Path
+import threading
+import urllib.error
+import urllib.request
+
+import pytest
+
+from hypodoc import build, serve, slide_resources, web_slides
+from hypodoc.html_render import HtmlRenderError, HtmlRenderer, RenderContext, safe_theme_path
+
+
+def div(classes, blocks=(), identifier="", **attributes):
+    classes = [classes] if isinstance(classes, str) else list(classes)
+    return {"t": "Div", "c": [[identifier, classes, list(attributes.items())], list(blocks)]}
+
+
+def para(text):
+    return {"t": "Para", "c": [{"t": "Str", "c": text}]}
+
+
+def table(caption="", identifier=""):
+    cell = [["", [], []], {"t": "AlignDefault"}, 1, 1, [{"t": "Plain", "c": [{"t": "Str", "c": "cell"}]}]]
+    caption_blocks = [{"t": "Plain", "c": [{"t": "Str", "c": caption}]}] if caption else []
+    return {"t": "Table", "c": [[identifier, [], []], [None, caption_blocks],
+                                [[{"t": "AlignDefault"}, {"t": "ColWidthDefault"}]],
+                                [["", [], []], []], [[["", [], []], 0, [], [[["", [], []], [cell]]]]],
+                                [["", [], []], []]]}
+
+
+def link(target):
+    return {"t": "Para", "c": [{"t": "Link", "c": [["", [], []], [], ["#" + target, ""]]}]}
+
+
+def render(tmp_path, blocks, **options):
+    (tmp_path / "doc.md").write_text("# doc\n")
+    context = RenderContext(source=tmp_path / "doc.md", target=tmp_path, **options)
+    renderer = HtmlRenderer(context)
+    renderer.collect_targets(blocks)
+    return renderer.blocks(blocks), context
+
+
+# ---- P0-1 takeover snapshot ----------------------------------------------------
+def _bridge(tmp_path):
+    theme = tmp_path / "bridge"
+    theme.mkdir()
+    (theme / "theme.json").write_text("{}")
+    (theme / "logo.png").write_bytes(b"logo")
+    return theme
+
+
+def test_takeover_snapshot_refuses_symlinked_intermediate_directory(tmp_path):
+    theme = _bridge(tmp_path)
+    outside = tmp_path / "secret"
+    outside.mkdir()
+    (outside / "key.txt").write_text("SECRET")
+    os.symlink(outside, theme / "linked")
+    with pytest.raises(ValueError, match="symlink"):
+        slide_resources.export(tmp_path, theme, files=("linked/*.txt",))
+
+
+@pytest.mark.parametrize("pattern", ["../secret/*", "/etc/hostname"])
+def test_takeover_snapshot_refuses_patterns_outside_theme(tmp_path, pattern):
+    theme = _bridge(tmp_path)
+    (tmp_path / "secret").mkdir()
+    (tmp_path / "secret/key.txt").write_text("SECRET")
+    with pytest.raises(ValueError, match="inside the theme"):
+        slide_resources.export(tmp_path, theme, files=(pattern,))
+
+
+def test_takeover_snapshot_contains_only_declared_files(tmp_path):
+    theme = _bridge(tmp_path)
+    (theme / "huge-repo-file.sty").write_text("x")
+    target = slide_resources.export(tmp_path, theme, files=("*.png",))
+    names = {p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file()}
+    assert "theme/logo.png" in names and "theme/theme.json" in names
+    assert "theme/huge-repo-file.sty" not in names
+    assert slide_resources.export(tmp_path, theme, files=("*.png",)) == target
+
+
+def test_concurrent_retry_keeps_declared_files(tmp_path, monkeypatch):
+    theme = _bridge(tmp_path)
+    (theme / "huge-repo-file.sty").write_text("x")
+    calls = []
+    real_export = slide_resources.export
+
+    def spy(parent, selected, files=None):
+        calls.append(files)
+        return real_export(parent, selected, files=files)
+
+    real_rename = Path.rename
+
+    def racing_rename(self, target):
+        if self.name == "payload" and not Path(target).exists():
+            real_rename(self, target)
+            raise OSError("raced")
+        return real_rename(self, target)
+
+    monkeypatch.setattr(slide_resources, "export", spy)
+    monkeypatch.setattr(Path, "rename", racing_rename)
+    result = real_export(tmp_path, theme, files=("*.png",))
+    assert calls == [("*.png",)]
+    assert not (result / "theme/huge-repo-file.sty").exists()
+
+
+# ---- P0-2 --keep-temp --------------------------------------------------------------
+def test_keep_temp_never_copies_pdf_or_overwrites_user_files(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "document.pdf").write_bytes(b"UNCHECKED")
+    (work / "document.tex").write_text("generated")
+    (work / "document.log").write_text("log")
+    destination = tmp_path / "out"
+    destination.mkdir()
+    (destination / "document.tex").write_text("USER")
+    target = destination / "layout.pdf"
+    kept = build._keep_work_dir(work, destination, exclude_names=frozenset({"document.pdf"}),
+                                protected_paths=(tmp_path / "layout.md", target), label="layout")
+    assert (destination / "document.tex").read_text() == "USER"
+    assert not (destination / "document.pdf").exists() and not target.exists()
+    assert kept.parent == destination and kept.name.startswith("layout-debug-")
+    assert (kept / "document.tex").read_text() == "generated" and not (kept / "document.pdf").exists()
+
+
+def test_keep_temp_reuses_its_own_directory(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "main.log").write_text("one")
+    keep = tmp_path / "keep"
+    assert build._keep_work_dir(work, keep) == keep.resolve()
+    (work / "main.log").write_text("two")
+    assert build._keep_work_dir(work, keep) == keep.resolve()
+    assert (keep / "main.log").read_text() == "two"
+
+
+# ---- P1-1 / P1-5 / P1-6 / P1-7 html_render -------------------------------------------
+@pytest.mark.parametrize("classes", [["answer", "web-only"], ["web-only", "solution"], ["web-only", "answer"]])
+def test_student_html_hides_web_only_answers(tmp_path, classes):
+    html, _ = render(tmp_path, [div(classes, [para("SECRET")])], answer_mode="student")
+    assert "SECRET" not in html
+    teacher, _ = render(tmp_path, [div(classes, [para("SECRET")])], answer_mode="teacher")
+    assert "SECRET" in teacher
+
+
+def test_table_numbering_counts_wrapper_once_and_skips_hidden(tmp_path):
+    blocks = [
+        div("answer", [div("table", [table()], identifier="hidden", caption="Hidden")]),
+        div("pdf-only", [table("Print only", "p")]),
+        div("table", [table()], identifier="t1", caption="First"),
+        div("table", [table()], identifier="t2", caption="Second"),
+        link("t2"),
+    ]
+    html, context = render(tmp_path, blocks, lang="en", answer_mode="student")
+    assert "Table 1</span> First" in html and "Table 2</span> Second" in html
+    assert '<a class="hypo-ref" href="#t2">Table 2</a>' in html
+    assert "Table 3" not in html and not context.diagnostics
+
+
+def test_answer_before_choices_still_gets_letters(tmp_path):
+    choices = div("choices", [div("choice", [para("one")], identifier="c1"),
+                              div("choice", [para("two")], identifier="c2")])
+    answer = div("answer", [para("because")], choices="c2")
+    blocks = [div("qa", [para("Pick"), answer, choices], identifier="q", kind="single-choice")]
+    html, _ = render(tmp_path, blocks, lang="en", answer_mode="teacher")
+    assert "<p>Answer: B</p>" in html and "?" not in html
+
+
+def test_answer_with_unknown_choice_fails_like_pdf(tmp_path):
+    choices = div("choices", [div("choice", [para("one")], identifier="c1")])
+    blocks = [div("qa", [choices, div("answer", [], choices="nope")], identifier="q", kind="single-choice")]
+    with pytest.raises(HtmlRenderError, match="unknown selected choice: nope"):
+        render(tmp_path, blocks, lang="en", answer_mode="teacher")
+
+
+def test_note_references_resolve_in_html(tmp_path):
+    blocks = [div("note", [para("body")], identifier="n1"), link("n1")]
+    html, context = render(tmp_path, blocks, lang="en")
+    assert 'id="n1"' in html and '<a class="hypo-ref" href="#n1">Note 1</a>' in html
+    assert not context.diagnostics
+
+
+# ---- P1-4 table kind ---------------------------------------------------------------
+def test_table_kind_is_whitelisted_and_escaped(tmp_path):
+    payload = 'x" onmouseover="alert(1)'
+    html, context = render(tmp_path, [div("table", [table()], caption="C", kind=payload)], lang="en")
+    assert "onmouseover" not in html and 'class="hypo-table hypo-table-default"' in html
+    assert [d.code for d in context.diagnostics] == ["IGNORED_ATTRIBUTE"]
+    config = {"t": "CodeBlock", "c": [["", ["yaml"], []], "type: '\"><script>alert(1)</script>'"]}
+    html, _ = render(tmp_path, [div("table", [config, table()], caption="C")], lang="en")
+    assert "<script>" not in html and "hypo-table-default" in html
+    html, _ = render(tmp_path, [div("table", [table()], caption="C", kind="rubric")], lang="en")
+    assert "hypo-table-rubric" in html
+
+
+# ---- P1-12 remote URLs in offline single-file HTML --------------------------------
+def test_offline_html_rejects_remote_images(tmp_path):
+    image = {"t": "Para", "c": [{"t": "Image", "c": [["", [], []], [], ["https://example.com/a.png", ""]]}]}
+    with pytest.raises(HtmlRenderError, match="not a remote URL"):
+        render(tmp_path, [image], inline_assets=True)
+    html, context = render(tmp_path, [image], inline_assets=True, allow_placeholders=True)
+    assert "https://example.com" not in html.replace(">https://example.com/a.png<", "")
+    assert "<img" not in html and [d.code for d in context.diagnostics] == ["MISSING_ASSET"]
+    data = {"t": "Para", "c": [{"t": "Image", "c": [["", [], []], [], ["data:image/png;base64,AA==", ""]]}]}
+    assert 'src="data:image/png;base64,AA=="' in render(tmp_path, [data], inline_assets=True)[0]
+    deck, _ = render(tmp_path, [image])
+    assert 'src="https://example.com/a.png"' in deck
+
+
+# ---- P1-3 theme path containment ----------------------------------------------------
+def test_safe_theme_path_rejects_escapes(tmp_path):
+    theme = tmp_path / "theme"
+    (theme / "web").mkdir(parents=True)
+    (tmp_path / "secret.png").write_bytes(b"secret")
+    os.symlink(tmp_path / "secret.png", theme / "logo.png")
+    for bad in ("../secret.png", "/etc/hostname", "logo.png"):
+        with pytest.raises(HtmlRenderError):
+            safe_theme_path(theme, bad)
+    (theme / "web/ok.css").write_text("x")
+    assert safe_theme_path(theme, "web/ok.css") == theme / "web/ok.css"
+
+
+def test_theme_logo_and_html_asset_cannot_escape(tmp_path):
+    theme = tmp_path / "theme"
+    theme.mkdir()
+    (tmp_path / "secret.png").write_bytes(b"secret")
+    os.symlink(tmp_path / "secret.png", theme / "card.png")
+    config = {"components": {"card": {"html_asset": "card.png"}}}
+    with pytest.raises(HtmlRenderError):
+        render(tmp_path, [div("card", [para("x")])], theme_dir=theme, theme_config=config)
+    context = RenderContext(source=tmp_path / "doc.md", target=tmp_path / "out", theme_dir=theme)
+    with pytest.raises(HtmlRenderError):
+        HtmlRenderer(context).asset("../secret.png", theme_asset=True)
+
+
+def test_copy_theme_web_refuses_outside_symlinks(tmp_path):
+    theme = tmp_path / "theme"
+    (theme / "web").mkdir(parents=True)
+    (theme / "web/theme.css").write_text("ok")
+    (tmp_path / "private.txt").write_text("secret")
+    os.symlink(tmp_path / "private.txt", theme / "web/leak.txt")
+    with pytest.raises(web_slides.WebSlidesError, match="outside"):
+        web_slides._copy_theme_web(theme, tmp_path / "out", [])
+    assert not (tmp_path / "out/leak.txt").exists()
+    os.unlink(theme / "web/leak.txt")
+    os.symlink(tmp_path, theme / "web/dir")
+    with pytest.raises(web_slides.WebSlidesError, match="outside"):
+        web_slides._copy_theme_web(theme, tmp_path / "out2", [])
+
+
+# ---- P1-11 web settings types --------------------------------------------------------
+@pytest.mark.parametrize("web,field", [
+    ({"styles": None}, "styles"), ({"styles": "a.css"}, "styles"), ({"scripts": [1]}, "scripts"),
+    ({"exclude_globs": None}, "exclude_globs"), ({"logo": 3}, "logo"), ({"logo_light": []}, "logo_light"),
+    ({"palette": None}, "palette"), ({"levels": 1}, "levels"), ({"styles": ["../x.css"]}, "styles"),
+])
+def test_web_settings_reject_wrong_types(tmp_path, web, field):
+    with pytest.raises(web_slides.WebSlidesError, match=field):
+        web_slides.web_settings(tmp_path, {"web": web})
+
+
+def test_web_settings_reject_non_object_sections(tmp_path):
+    with pytest.raises(web_slides.WebSlidesError, match="'web'"):
+        web_slides.web_settings(tmp_path, {"web": ["x"]})
+    (tmp_path / "web").mkdir()
+    (tmp_path / "web/theme.json").write_text(json.dumps({"web": None}))
+    with pytest.raises(web_slides.WebSlidesError, match="'web'"):
+        web_slides.web_settings(tmp_path, {})
+
+
+# ---- P1-2 publish clears stale managed files -------------------------------------
+def test_publish_removes_stale_managed_files_and_keeps_user_files(tmp_path):
+    deck = tmp_path / "deck"
+    first, second = tmp_path / "s1", tmp_path / "s2"
+    for stage, names in ((first, ["index.html", "assets/aaaaaaaaaaaa-answer.png", "vendor/x.js"]),
+                         (second, ["index.html", "vendor/x.js"])):
+        for name in names:
+            (stage / name).parent.mkdir(parents=True, exist_ok=True)
+            (stage / name).write_text(stage.name)
+    deck.mkdir()
+    (deck / "README.txt").write_text("mine")
+    web_slides._publish(first, deck, "index.html")
+    assert (deck / "assets/aaaaaaaaaaaa-answer.png").is_file()
+    web_slides._publish(second, deck, "index.html")
+    assert not (deck / "assets").exists()
+    assert (deck / "index.html").read_text() == "s2" and (deck / "README.txt").read_text() == "mine"
+
+
+def test_publish_cleans_legacy_assets_without_manifest(tmp_path):
+    deck = tmp_path / "deck"
+    (deck / "assets").mkdir(parents=True)
+    (deck / "assets/0123456789ab-answer.png").write_text("old")
+    (deck / "assets/user-photo.png").write_text("mine")
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    (stage / "index.html").write_text("new")
+    web_slides._publish(stage, deck, "index.html")
+    assert not (deck / "assets/0123456789ab-answer.png").exists()
+    assert (deck / "assets/user-photo.png").is_file()
+
+
+# ---- P1-10 watch / P2-1 preview -------------------------------------------------------
+def test_watch_tracks_tex_source_itself(tmp_path):
+    source = tmp_path / "paper.tex"
+    source.write_text("x")
+    (tmp_path / "paper.pdf").write_bytes(b"pdf")
+    assert source.resolve() in serve.snapshot([source])
+    md = tmp_path / "talk.md"
+    md.write_text("x")
+    (tmp_path / "talk.tex").write_text("generated")
+    assert (tmp_path / "talk.tex").resolve() not in serve.snapshot([md])
+
+
+def _get(url):
+    try:
+        with urllib.request.urlopen(url, timeout=5) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, b""
+
+
+def test_preview_single_file_does_not_expose_siblings(tmp_path):
+    (tmp_path / "notes.html").write_text("<p>student</p>")
+    (tmp_path / "notes.md").write_text("SECRET SOURCE")
+    (tmp_path / "notes-teacher.html").write_text("SECRET ANSWERS")
+    (tmp_path / "sub").mkdir()
+    server, url = serve.make_server(tmp_path / "notes.html", port=0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        root = url.rsplit("/", 1)[0]
+        assert _get(url) == (200, b"<p>student</p>")
+        assert _get(root + "/")[0] == 200
+        for path in ("/notes.md", "/notes-teacher.html", "/sub/", "/../notes.md", "/notes.html/../notes.md"):
+            assert _get(root + path)[0] == 404, path
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_preview_directory_serves_deck_assets(tmp_path):
+    (tmp_path / "index.html").write_text("deck")
+    (tmp_path / "vendor").mkdir()
+    (tmp_path / "vendor/a.js").write_text("js")
+    server, url = serve.make_server(tmp_path, port=0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        assert _get(url + "vendor/a.js") == (200, b"js")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+# ---- P1-11 CLI JSON errors -------------------------------------------------------
+def test_build_missing_input_reports_json(runner, cli_app, tmp_path):
+    result = runner.invoke(cli_app, ["build", str(tmp_path / "missing.md"), "--json"])
+    assert result.exit_code == 1
+    payload = json.loads(result.stdout.strip().splitlines()[-1])
+    assert payload["ok"] is False and "does not exist" in payload["error"]
+    result = runner.invoke(cli_app, ["build", str(tmp_path), "--json", "--format", "html"])
+    assert result.exit_code == 1 and json.loads(result.stdout.strip())["ok"] is False
+
+
+def test_build_html_bad_theme_web_settings_report_json(runner, cli_app, tmp_path):
+    theme = tmp_path / "mytheme"
+    (theme / "web").mkdir(parents=True)
+    (theme / "theme.tex").write_text("% theme\n")
+    (theme / "web/theme.json").write_text(json.dumps({"styles": None}))
+    source = tmp_path / "talk.md"
+    source.write_text("---\nprofile: beamer\ntheme: ./mytheme\n---\n\n### Slide\n\nText\n", encoding="utf-8")
+    result = runner.invoke(cli_app, ["build", str(source), "--format", "html", "--json",
+                                     "-o", str(tmp_path / "deck")])
+    assert result.exit_code == 1, result.output
+    payload = json.loads(result.stdout.strip().splitlines()[-1])
+    assert payload["ok"] is False and "styles" in payload["error"]

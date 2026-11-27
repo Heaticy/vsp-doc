@@ -67,12 +67,32 @@ def _external_files(directory: Path, patterns: tuple[str, ...] | None = None) ->
     # Takeover bridges usually sit beside a whole theme repository that is
     # reached through TEXINPUTS; only the bridge and its declared files are copied.
     for pattern in ("theme.json", "theme.tex", *patterns):
+        if not isinstance(pattern, str) or not pattern or Path(pattern).is_absolute() or ".." in Path(pattern).parts:
+            raise ValueError(f"External theme file pattern must stay inside the theme: {pattern!r}")
         for path in sorted(directory.glob(pattern)):
-            if path.is_symlink():
-                raise ValueError(f"Refusing external theme resource symlink: {path}")
+            relative = _contained_relative(directory, path)
             if path.is_file():
-                files[Path("theme") / path.relative_to(directory)] = path.read_bytes()
+                files[Path("theme") / relative] = path.read_bytes()
     return files
+
+
+def _safe_relative(relative: Path) -> Path:
+    if relative.is_absolute() or not relative.parts or any(part in {"", ".", ".."} for part in relative.parts):
+        raise ValueError(f"Refusing unsafe resource path: {relative}")
+    return relative
+
+
+def _contained_relative(root: Path, path: Path) -> Path:
+    """Relative path of ``path`` inside ``root`` without following symlinks out."""
+    relative = _safe_relative(path.relative_to(root))
+    current = root
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError(f"Refusing external theme resource symlink: {current}")
+    if not path.resolve().is_relative_to(root):
+        raise ValueError(f"External theme resource escapes the theme directory: {path}")
+    return relative
 
 
 def export(parent: Path, theme: str | Path, files: tuple[str, ...] | None = None) -> Path:
@@ -117,14 +137,17 @@ def export(parent: Path, theme: str | Path, files: tuple[str, ...] | None = None
     with tempfile.TemporaryDirectory(prefix=".hypodoc-resources-", dir=parent) as staging:
         ready = Path(staging) / "payload"
         ready.mkdir()
+        root = ready.resolve()
         for relative, data in payload.items():
-            destination = ready / relative
+            destination = ready / _safe_relative(relative)
+            if not destination.resolve().is_relative_to(root):
+                raise ValueError(f"Refusing resource path outside the snapshot: {relative}")
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(data)
         try:
             ready.rename(target)
         except OSError:
             if target.exists():
-                return export(parent, theme)
+                return export(parent, theme, files=files)
             raise
     return target

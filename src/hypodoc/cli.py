@@ -7,6 +7,7 @@ from typing import Annotated
 from dataclasses import asdict
 from importlib.metadata import version as package_version
 import json
+import os
 
 import typer
 
@@ -123,13 +124,7 @@ def convert(
 def build(
     input_path: Annotated[
         Path,
-        typer.Argument(
-            exists=True,
-            file_okay=True,
-            dir_okay=False,
-            readable=True,
-            help="HypoDoc Markdown file, or a .tex file to compile directly (L3).",
-        ),
+        typer.Argument(help="HypoDoc Markdown file, or a .tex file to compile directly (L3)."),
     ],
     output: Annotated[
         Path | None,
@@ -188,6 +183,12 @@ def build(
             typer.echo(message, err=True)
         raise typer.Exit(code=1)
 
+    if not input_path.exists():
+        fail(f"Input file does not exist: {input_path}")
+    if not input_path.is_file():
+        fail(f"Input path is not a file: {input_path}")
+    if not os.access(input_path, os.R_OK):
+        fail(f"Input file is not readable: {input_path}")
     if format not in {"pdf", "html"}:
         fail("--format must be pdf or html")
     if input_path.suffix.lower() == ".tex":

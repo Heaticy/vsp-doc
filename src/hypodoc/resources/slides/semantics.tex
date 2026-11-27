@@ -133,6 +133,7 @@
 \NewDocumentEnvironment{HypoChecklist}{O{} +b}{\begin{ThemeBlock}{checklist}{#1}#2\end{ThemeBlock}}{}
 \NewDocumentEnvironment{HypoRubric}{O{} +b}{\begin{ThemeBlock}{rubric}{#1}#2\end{ThemeBlock}}{}
 \newcounter{hypoquestion}
+\@ifundefined{c@HypoNoteReference}{\newcounter{HypoNoteReference}}{}
 \NewDocumentEnvironment{HypoQuestion}{O{} O{} O{true} O{outline} +b}{%
   \ifstrequal{#3}{false}{\HypoQuestionNumberedfalse}{\HypoQuestionNumberedtrue\refstepcounter{hypoquestion}}%
   \ifstrempty{#1}{}{\label{#1}}%

@@ -10,4 +10,4 @@ python3 tools/release.py build --allow-dirty  # 本地预览，manifest 会标�
 
 在 `CHANGELOG.md` 写好对应版本的条目，提交并推送。然后在 GitHub Actions 手动运行 **Release**：它在同一提交上跑全部测试，生成 wheel、sdist、Skill zip、manifest 和 SHA-256，并创建 Draft Release（rc 版本标为 prerelease）。核对后再公开。
 
-Desktop / VS Code 已冻结，需要安装包时手动运行 **Build Hosts**。发布前确认没有打包本机字体或私人文档。
+仓库现在只保留 **Release** 与 **CI** 两个工作流。Desktop / VS Code 已冻结，不再随版本构建；确需旧版安装包时，从历史 tag 或分支恢复对应的构建工作流后自行构建。发布前确认没有打包本机字体或私人文档。

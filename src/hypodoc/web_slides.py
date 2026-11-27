@@ -14,13 +14,16 @@ import fnmatch
 from html import escape
 from importlib import resources
 import json
+import os
 from pathlib import Path
+import re
 import shutil
+import tempfile
 
 from hypodoc import components, convert, document_options, slides, themes
 from hypodoc.build_diagnostics import BuildDiagnostic
 from hypodoc.configuration import ConfigurationError, load_frontmatter
-from hypodoc.html_render import HtmlRenderError, HtmlRenderer, RenderContext
+from hypodoc.html_render import HtmlRenderError, HtmlRenderer, RenderContext, safe_theme_path
 
 
 class WebSlidesError(RuntimeError):
@@ -35,13 +38,22 @@ class WebBuildResult:
 
 
 WEB_SETTINGS = ("widget_tag_prefix", "styles", "scripts", "exclude_globs", "logo", "logo_light", "palette")
+_STRING_SETTINGS = ("widget_tag_prefix", "logo", "logo_light", "palette")
+_LIST_SETTINGS = ("styles", "scripts", "exclude_globs")
+MANIFEST = ".hypodoc-web-manifest.json"
+_LEGACY_ASSET = re.compile(r"(?:[0-9a-f]{12}-.+|tikz-[0-9a-f]{16}\.svg)")
 ASPECT_SIZES = {"169": (1920, 1080), "43": (1440, 1080), "1610": (1920, 1200), "54": (1350, 1080),
                 "149": (1680, 1080), "32": (1620, 1080)}
 
 
 def web_settings(theme: str | Path, config: dict) -> dict:
     """Merge the theme's ``web`` settings: components.json then web/theme.json."""
-    settings = dict(config.get("web", {}) or {})
+    base = config.get("web", {})
+    if base is None:
+        base = {}
+    if not isinstance(base, dict):
+        raise WebSlidesError("components.json field 'web' must be an object.")
+    settings = dict(base)
     if isinstance(theme, Path):
         manifest = theme / "web" / "theme.json"
         if manifest.is_file():
@@ -49,24 +61,121 @@ def web_settings(theme: str | Path, config: dict) -> dict:
                 data = json.loads(manifest.read_text(encoding="utf-8"))
             except json.JSONDecodeError as exc:
                 raise WebSlidesError(f"Invalid {manifest}: {exc}") from exc
-            settings.update(data.get("web", data) if isinstance(data, dict) else {})
+            if not isinstance(data, dict):
+                raise WebSlidesError(f"Invalid {manifest}: expected a JSON object.")
+            web = data.get("web", data)
+            if not isinstance(web, dict):
+                raise WebSlidesError(f"Invalid {manifest}: field 'web' must be an object.")
+            settings.update(web)
+    for key in _STRING_SETTINGS:
+        if key in settings and not isinstance(settings[key], str):
+            raise WebSlidesError(f"Theme web setting '{key}' must be a string, not {type(settings[key]).__name__}.")
+    for key in _LIST_SETTINGS:
+        if key in settings and (not isinstance(settings[key], (list, tuple))
+                                or not all(isinstance(item, str) and item for item in settings[key])):
+            raise WebSlidesError(f"Theme web setting '{key}' must be a list of non-empty strings.")
+    for key in ("styles", "scripts"):
+        for item in settings.get(key, ()):
+            relative = Path(item)
+            if relative.is_absolute() or ".." in relative.parts or "://" in item:
+                raise WebSlidesError(f"Theme web setting '{key}' entry must be a path inside web/: {item}")
+    if "scripts_module" in settings and not isinstance(settings["scripts_module"], bool):
+        raise WebSlidesError("Theme web setting 'scripts_module' must be a boolean.")
+    if "levels" in settings and not isinstance(settings["levels"], (list, dict)):
+        raise WebSlidesError("Theme web setting 'levels' must be a list or an object.")
     prefix = settings.get("widget_tag_prefix", "")
-    if prefix and not str(prefix).replace("-", "").isalnum():
+    if prefix and not prefix.replace("-", "").isalnum():
         raise WebSlidesError(f"Invalid widget_tag_prefix: {prefix!r}")
     return settings
 
 
 def _copy_theme_web(theme: Path, destination: Path, exclude: list[str]) -> None:
-    source = theme / "web"
+    try:
+        source = safe_theme_path(theme, "web")
+    except HtmlRenderError as exc:
+        raise WebSlidesError(str(exc)) from exc
     if not source.is_dir():
         return
-    for path in sorted(source.rglob("*")):
-        relative = path.relative_to(source).as_posix()
-        if path.is_dir() or any(fnmatch.fnmatch(relative, pattern) for pattern in exclude):
-            continue
-        target = destination / relative
+    root = theme.resolve()
+    for folder, directories, names in os.walk(source):
+        folder_path = Path(folder)
+        for name in sorted(directories):
+            if (folder_path / name).is_symlink() and not (folder_path / name).resolve().is_relative_to(root):
+                raise WebSlidesError(f"Theme web directory symlink points outside the theme: {folder_path / name}")
+        for name in sorted(names):
+            path = folder_path / name
+            relative = path.relative_to(source).as_posix()
+            if any(fnmatch.fnmatch(relative, pattern) for pattern in exclude):
+                continue
+            try:
+                origin = safe_theme_path(theme, Path("web") / relative)
+            except HtmlRenderError as exc:
+                raise WebSlidesError(str(exc)) from exc
+            if not origin.is_file():
+                raise WebSlidesError(f"Theme web resource is not a regular file: {path}")
+            target = destination / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(origin, target)
+
+
+def _managed_files(directory: Path) -> set[str]:
+    manifest = directory / MANIFEST
+    if manifest.is_file():
+        try:
+            entries = json.loads(manifest.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            entries = []
+        return {entry for entry in entries if isinstance(entry, str) and _safe_entry(entry)}
+    # Decks built before the manifest existed: HypoDoc-named copied assets.
+    assets = directory / "assets"
+    if not assets.is_dir() or assets.is_symlink():
+        return set()
+    return {"assets/" + path.name for path in assets.iterdir()
+            if path.is_file() and not path.is_symlink() and _LEGACY_ASSET.fullmatch(path.name)}
+
+
+def _safe_entry(entry: str) -> bool:
+    relative = Path(entry)
+    return bool(entry) and not relative.is_absolute() and ".." not in relative.parts and entry != MANIFEST
+
+
+def _publish(staging: Path, directory: Path, index_name: str) -> None:
+    """Replace the managed files of ``directory`` with the staged build.
+
+    Files listed by the previous build's manifest but absent now (for example
+    teacher-only answer images) are removed; unmanaged user files stay.
+    """
+    fresh = sorted(path.relative_to(staging).as_posix() for path in staging.rglob("*") if path.is_file())
+    previous = _managed_files(directory)
+    root = directory.resolve()
+    for entry in sorted(previous - set(fresh)):
+        stale = directory / entry
+        if stale.is_file() and not stale.is_symlink() and stale.resolve().is_relative_to(root):
+            stale.unlink()
+            parent = stale.parent
+            while parent != directory and parent.is_dir() and not any(parent.iterdir()):
+                parent.rmdir()
+                parent = parent.parent
+    ordered = [entry for entry in fresh if entry != index_name] + ([index_name] if index_name in fresh else [])
+    for entry in ordered:
+        target = directory / entry
+        current = directory
+        for part in Path(entry).parts[:-1]:
+            current = current / part
+            if current.is_symlink() or (current.exists() and not current.is_dir()):
+                raise WebSlidesError(f"Output path is not a plain directory: {current}")
+        if target.is_symlink() or target.is_dir():
+            raise WebSlidesError(f"Refusing to replace non-file output path: {target}")
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(path, target)
+        descriptor, temp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
+        os.close(descriptor)
+        try:
+            shutil.copyfile(staging / entry, temp_name)
+            os.replace(temp_name, target)
+        except Exception:
+            Path(temp_name).unlink(missing_ok=True)
+            raise
+    (directory / MANIFEST).write_text(json.dumps(fresh, indent=0), encoding="utf-8")
 
 
 def copy_runtime(directory: Path, *, reveal: bool) -> None:
@@ -113,6 +222,16 @@ def build_html(
     lang = convert.document_language(source)
 
     directory.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".hypodoc-web-", dir=directory) as staging_name:
+        staging = Path(staging_name)
+        result = _render_deck(source, staging, staging / index.name, opts, selected, config, settings, metadata,
+                              lang, normalized, slide_options, allow_placeholders)
+        _publish(staging, directory, index.name)
+    return WebBuildResult(source, index, result)
+
+
+def _render_deck(source, directory, index, opts, selected, config, settings, metadata, lang, normalized,
+                 slide_options, allow_placeholders) -> tuple[BuildDiagnostic, ...]:
     copy_runtime(directory, reveal=True)
     theme_dir = selected if isinstance(selected, Path) else None
     if theme_dir is not None:
@@ -209,13 +328,19 @@ def build_html(
               '<link rel="stylesheet" href="vendor/hypodoc-base.css">',
               '<link rel="stylesheet" href="vendor/slides.css">']
     theme_styles = list(settings.get("styles", []))
+    if theme_dir is not None:
+        for entry in (*theme_styles, *settings.get("scripts", [])):
+            try:
+                safe_theme_path(theme_dir, Path("web") / entry)
+            except HtmlRenderError as exc:
+                raise WebSlidesError(str(exc)) from exc
     if theme_dir is not None and not theme_styles and (directory / "theme/theme.css").is_file():
         theme_styles = ["theme.css"]
     for style in theme_styles:
         styles.append('<link rel="stylesheet" href="theme/' + escape(str(style), quote=True) + '">')
     scripts = []
     for script in settings.get("scripts", []):
-        kind = ' type="module"' if str(script).endswith(".mjs") or settings.get("scripts_module", True) else ""
+        kind = ' type="module"' if script.endswith(".mjs") or settings.get("scripts_module", True) else ""
         scripts.append(f'<script{kind} src="theme/{escape(str(script), quote=True)}"></script>')
     for widget in sorted(renderer.widgets):
         if (directory / "theme" / "widgets" / (widget + ".js")).is_file():
@@ -237,4 +362,4 @@ def build_html(
         '<script src="vendor/hypodeck.js"></script>\n' + "\n".join(scripts) + "\n</body></html>\n"
     )
     index.write_text(document_html, encoding="utf-8")
-    return WebBuildResult(source, index, tuple(context.diagnostics))
+    return tuple(context.diagnostics)

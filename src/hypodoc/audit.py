@@ -4,8 +4,8 @@ Checks every page for:
 
 * ``TEXT_OUT_OF_PAGE``   text block bbox outside the page (tolerance 6pt)
 * ``IMAGE_OUT_OF_PAGE``  image bbox outside the page (tolerance 1pt)
-* ``IMAGE_COVERS_TEXT``  a non-background image (<= 70% of the page)
-                         covering > 65% of a body text block
+* ``IMAGE_COVERS_TEXT``  a non-background image (<= 70% of the page) drawn
+                         after (on top of) > 65% of a body text block
 * ``BLANK_PAGE``         a page with no text, no image and almost no ink
 
 MuPDF (``mutool draw -F stext.json`` / ``-F trace``) is preferred: the trace
@@ -95,6 +95,11 @@ def _mutool_geometry(pdf: Path, work: Path):
     pages: list[Box] = []
     images: dict[int, list[Box]] = {}
     glyphs: dict[int, list[Box]] = {}
+    # Paint order: images[n] and glyphs[n] share one monotonically increasing
+    # sequence so an image is only "on top" of text it is drawn after.
+    image_seq: dict[int, list[int]] = {}
+    glyph_seq: dict[int, list[int]] = {}
+    seq = 0
     text_matrix: tuple[float, ...] | None = None
     size = 0.0
     for line in trace.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -120,7 +125,9 @@ def _mutool_geometry(pdf: Path, work: Path):
             advance = float(match[3] or 0) * size
             x0, y0 = a * x + c * y + e, b * x + d * y + f
             x1, y1 = a * (x + advance) + c * y + e, b * (x + advance) + d * y + f
+            seq += 1
             glyphs.setdefault(len(pages), []).append((min(x0, x1), min(y0, y1) - size * 0.7, max(x0, x1), max(y0, y1)))
+            glyph_seq.setdefault(len(pages), []).append(seq)
         elif "<fill_image" in line and pages:
             match = re.search(r'transform="([^"]+)"', line)
             if not match:
@@ -128,8 +135,21 @@ def _mutool_geometry(pdf: Path, work: Path):
             a, b, c, d, e, f = (float(x) for x in match[1].split())
             xs = [e, a + e, c + e, a + c + e]
             ys = [f, b + f, d + f, b + d + f]
+            seq += 1
             images.setdefault(len(pages), []).append((min(xs), min(ys), max(xs), max(ys)))
-    return pages, texts, images, glyphs
+            image_seq.setdefault(len(pages), []).append(seq)
+    return pages, texts, images, glyphs, image_seq, glyph_seq
+
+
+def _text_draw_seq(text: Box, glyphs: list[Box], sequence: list[int], within: Box) -> int | None:
+    """First paint step of the glyphs of ``text`` that lie under ``within``."""
+    found = None
+    for box, step in zip(glyphs, sequence):
+        cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+        if (text[0] - 1 <= cx <= text[2] + 1 and text[1] - 1 <= cy <= text[3] + 1
+                and within[0] <= cx <= within[2] and within[1] <= cy <= within[3]):
+            found = step if found is None else min(found, step)
+    return found
 
 
 def _poppler_geometry(pdf: Path) -> tuple[list[Box], dict[int, list[Box]]]:
@@ -189,11 +209,11 @@ def audit_pdf(
     with tempfile.TemporaryDirectory(prefix="hypodoc-audit-") as name:
         work = Path(name)
         if use_mutool:
-            pages, texts, images, glyphs = _mutool_geometry(pdf, work)
+            pages, texts, images, glyphs, image_seq, glyph_seq = _mutool_geometry(pdf, work)
             report.checks = ["text-bounds", "image-bounds", "image-covers-text", "blank-page"]
         else:
             pages, texts = _poppler_geometry(pdf)
-            images, glyphs = {}, {}
+            images, glyphs, image_seq, glyph_seq = {}, {}, {}, {}
             report.checks = ["text-bounds", "blank-page"]
         for number, page in enumerate(pages, 1):
             width, height = page[2] - page[0], page[3] - page[1]
@@ -209,7 +229,7 @@ def audit_pdf(
                              max(b[2] for b in outside), max(b[3] for b in outside))
                     report.issues.append(AuditIssue(number, "TEXT_OUT_OF_PAGE",
                                                     f"{len(outside)} glyph(s) are placed outside the page.", union))
-            for box in images.get(number, []):
+            for box, drawn in zip(images.get(number, []), image_seq.get(number, [])):
                 if _outside(box, page, image_tolerance):
                     report.issues.append(AuditIssue(number, "IMAGE_OUT_OF_PAGE",
                                                     "Image extends outside the page.", box))
@@ -219,7 +239,10 @@ def audit_pdf(
                     if text[1] < 38 or text[3] > height - 20:
                         continue  # header/footer bands may sit on artwork
                     covered = _overlap(text, box)
-                    if _area(text) > 0 and covered / _area(text) > 0.65:
+                    if not (_area(text) > 0 and covered / _area(text) > 0.65):
+                        continue
+                    text_seq = _text_draw_seq(text, glyphs.get(number, []), glyph_seq.get(number, []), box)
+                    if text_seq is None or drawn > text_seq:
                         report.issues.append(AuditIssue(
                             number, "IMAGE_COVERS_TEXT",
                             f"An image covers {100 * covered / _area(text):.0f}% of a body text block.", text))

@@ -69,7 +69,7 @@ hypodoc build report.md --json
 hypodoc build report.md --format html --json      # 需要网页时
 ```
 
-`--json` 输出一行：`ok: false` 时按 `error` 修正（缺图、未知块名、标题手写编号、theme.json 字段错误…）。`diagnostics` 中：
+`--json` 输出一行。只有硬错误才返回 `ok: false`，按 `error` 修正（缺少源文件或图片、frontmatter / YAML 解析失败、外部主题缺 `theme.tex`、theme.json 字段错误…）。未知块名不会失败：正文照常保留，并在 `diagnostics` 中给出 `IGNORED_DIRECTIVE` 警告。`diagnostics` 中：
 
 - `LAYOUT_OVERFLOW`：内容超出版面，`frame_title` 指出幻灯片标题或章节，`page` 指出页码；`LAYOUT_OVERFLOW_MINOR` 是 2pt 以内的微小溢出，可忽略。
 - `UNDEFINED_REFERENCE`、`FLOAT_TOO_LARGE`、`MISSING_GLYPH`、`FONT_FALLBACK`、`IGNORED_DIRECTIVE`：按名称处理。

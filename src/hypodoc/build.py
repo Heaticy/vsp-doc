@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 import os
 from pathlib import Path
 import shutil
@@ -126,7 +127,8 @@ def build_pdf(
             text=True,
         )
 
-        _keep_work_dir(work_dir, keep_temp)
+        _keep_work_dir(work_dir, keep_temp, exclude_names=frozenset({pdf_path.name}),
+                       protected_paths=(source, target), label=source.stem)
         if result.returncode != 0:
             raise BuildError(_latexmk_failure_detail(result, work_dir))
 
@@ -186,7 +188,8 @@ def build_tex(
         )
         log_path = work_dir / (source.stem + ".log")
         pdf_path = work_dir / (source.stem + ".pdf")
-        _keep_work_dir(work_dir, keep_temp)
+        _keep_work_dir(work_dir, keep_temp, exclude_names=frozenset({pdf_path.name}),
+                       protected_paths=(source, target), label=source.stem)
         if result.returncode != 0:
             detail = _latexmk_failure_detail(result, work_dir, log_path)
             raise BuildError(detail)
@@ -213,12 +216,59 @@ def _enforce_strict(report: tuple[BuildDiagnostic, ...], strict: bool) -> None:
                          "\n".join(r.message for r in failures))
 
 
-def _keep_work_dir(work_dir: Path, keep_temp: Path | str | None) -> None:
+KEEP_MANIFEST = ".hypodoc-keep-temp.json"
+
+
+def _keep_work_dir(
+    work_dir: Path,
+    keep_temp: Path | str | None,
+    *,
+    exclude_names: frozenset[str] = frozenset(),
+    protected_paths: tuple[Path, ...] = (),
+    label: str = "build",
+) -> Path | None:
+    """Copy LaTeX work files for debugging without touching real outputs.
+
+    The compiled PDF is never copied: the target PDF is written only by
+    ``_replace_pdf`` after the strict check. Files the user owns (anything
+    not written by an earlier ``--keep-temp`` copy, the source and the
+    target) are never overwritten; on a clash the copy goes to a fresh
+    ``<label>-debug-*`` subdirectory instead.
+    """
     if keep_temp is None:
-        return
+        return None
     destination = Path(keep_temp).expanduser().resolve()
     destination.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(work_dir, destination, dirs_exist_ok=True)
+    files = sorted(
+        path.relative_to(work_dir) for path in work_dir.rglob("*")
+        if path.is_file() and not path.is_symlink()
+        and path.relative_to(work_dir).parts[0] not in exclude_names
+    )
+    protected = {Path(path).resolve() for path in protected_paths}
+    manifest_path = destination / KEEP_MANIFEST
+    try:
+        owned = set(json.loads(manifest_path.read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):
+        owned = set()
+
+    def clashes(root: Path, known: set[str]) -> bool:
+        for relative in files:
+            candidate = root / relative
+            if candidate.resolve() in protected or candidate.is_symlink():
+                return True
+            if (candidate.exists() or candidate.is_symlink()) and relative.as_posix() not in known:
+                return True
+        return False
+
+    if clashes(destination, owned):
+        destination = Path(tempfile.mkdtemp(prefix=f"{label}-debug-{os.getpid()}-", dir=destination))
+        manifest_path, owned = destination / KEEP_MANIFEST, set()
+    for relative in files:
+        copy = destination / relative
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(work_dir / relative, copy)
+    manifest_path.write_text(json.dumps(sorted(owned | {r.as_posix() for r in files})), encoding="utf-8")
+    return destination
 
 
 def _normalize_paper(paper: str) -> str:

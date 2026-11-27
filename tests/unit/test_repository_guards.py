@@ -119,3 +119,8 @@ def test_release_guides_kit_contains_the_skill(tmp_path):
     assert "Skills/hypodoc/assets/themes/slides-simple.jpg" in names
     assert {"README.md", "Docs/architecture.md", "Docs/vsp-beamer.md"} <= names
     assert not any(name.startswith(("build/", "release/")) for name in names)
+    import re
+    readme_links = re.findall(r"\]\(((?!https?:|#)[^)\s]+)\)", (ROOT / "README.md").read_text(encoding="utf-8"))
+    local = [link for link in readme_links if (ROOT / link).is_file()]
+    assert "assets/readme/showcase-banner.png" in local
+    assert set(local) <= names

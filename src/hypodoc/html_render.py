@@ -47,8 +47,29 @@ _DEFAULT_TIKZ_PREAMBLE = (
 )
 
 
+TABLE_KINDS = frozenset({"default", "comparison", "checklist", "rubric", "cheatsheet", "compact", "long"})
+_TABLE_KIND_ALIASES = {"cheatsheet/compact": "cheatsheet", "compact_table": "compact"}
+
+
 def canonical(name: str) -> str:
     return _ALIASES.get(name, name)
+
+
+def safe_theme_path(theme_dir: Path, relative: str | Path) -> Path:
+    """``theme_dir/relative`` without escaping the theme through ``..`` or symlinks."""
+    root = Path(theme_dir).resolve()
+    candidate_relative = Path(str(relative))
+    if (not str(relative) or candidate_relative.is_absolute()
+            or any(part in {"", ".."} for part in candidate_relative.parts)):
+        raise HtmlRenderError(f"Theme resource must be a relative path inside the theme: {relative}")
+    current = Path(theme_dir)
+    for part in candidate_relative.parts:
+        current = current / part
+        if current.is_symlink() and not current.resolve().is_relative_to(root):
+            raise HtmlRenderError(f"Theme resource symlink points outside the theme: {relative}")
+    if not current.resolve().is_relative_to(root):
+        raise HtmlRenderError(f"Theme resource escapes the theme directory: {relative}")
+    return current
 
 
 def label(name: str, lang: str) -> str:
@@ -113,46 +134,87 @@ class HtmlRenderer:
         self.photo_index = 0
 
     # ---- numbering and references -------------------------------------
-    def collect_targets(self, blocks: list) -> None:
-        counters = {"figure": 0, "table": 0, "question": 0}
+    def hidden(self, classes: list[str]) -> bool:
+        """Blocks that never reach this HTML: PDF-only and, for students, answers."""
+        if "pdf-only" in classes:
+            return True
+        return self.ctx.answer_mode == "student" and any(canonical(c) in {"answer", "solution"} for c in classes)
 
-        def walk(value):
+    def collect_targets(self, blocks: list) -> None:
+        """Pre-number reference targets in the order ``blocks`` renders them."""
+        counters = {"figure": 0, "table": 0, "question": 0, "note": 0}
+
+        def register(identifier: str, kind: str, number: int) -> None:
+            if identifier:
+                self.numbers[identifier] = (kind, number)
+
+        def caption_text(table: dict) -> str:
+            return components.plain(table["c"][1][1]).strip()
+
+        def walk(value, inside_qa=False):
             if isinstance(value, list):
                 for child in value:
-                    walk(child)
+                    walk(child, inside_qa)
                 return
             if not isinstance(value, dict):
                 return
             if value.get("t") == "Div":
                 identifier, classes, attrs = _attrs(value)
-                name = canonical(classes[0]) if classes else ""
-                if "table" in classes:
-                    name = "table"
-                identifier = identifier or attrs.get("label", "")
-                kind = {"figure": "figure", "table": "table", "qa": "question", "question": "question"}.get(name)
-                if kind == "question" and name == "question" and attrs.get("numbered") == "false":
-                    kind = None
-                if kind and not (name == "question" and self._inside_qa):
-                    counters[kind] += 1
-                    if identifier:
-                        self.numbers[identifier] = (name if name != "question" else "question", counters[kind])
-                if name == "qa":
-                    self._inside_qa = True
-                    walk(value["c"][1])
-                    self._inside_qa = False
+                if self.hidden(classes):
                     return
-            elif value.get("t") == "Table":
+                name = "table" if "table" in classes else (canonical(classes[0]) if classes else "")
+                identifier = identifier or attrs.get("label", "")
+                children = value["c"][1]
+                if name == "table":
+                    tables = [c for c in children if c.get("t") == "Table"]
+                    if tables:
+                        inner = tables[0]
+                        caption = attrs.get("caption") or caption_text(inner)
+                        if (not caption and children and children[0].get("t") == "CodeBlock"
+                                and "yaml" in children[0]["c"][0][1]):
+                            try:
+                                loaded = yaml.safe_load(children[0]["c"][1]) or {}
+                            except yaml.YAMLError:
+                                loaded = {}
+                            caption = str(loaded.get("caption") or "") if isinstance(loaded, dict) else ""
+                        inner_id = inner["c"][0][0]
+                        if caption or identifier or inner_id:
+                            counters["table"] += 1
+                            register(identifier, "table", counters["table"])
+                            register(inner_id, "table", counters["table"])
+                        for child in children:
+                            if child is not inner:
+                                walk(child, inside_qa)
+                        return
+                elif name == "figure":
+                    if attrs.get("src"):
+                        counters["figure"] += 1
+                        register(identifier, "figure", counters["figure"])
+                elif name == "qa":
+                    counters["question"] += 1
+                    register(identifier, "qa", counters["question"])
+                    walk(children, True)
+                    return
+                elif name == "question":
+                    if attrs.get("numbered") != "false" and not inside_qa:
+                        counters["question"] += 1
+                        register(identifier, "question", counters["question"])
+                elif name == "note" and identifier:
+                    counters["note"] += 1
+                    register(identifier, "note", counters["note"])
+                walk(children, inside_qa)
+                return
+            if value.get("t") == "Table":
                 identifier = value["c"][0][0]
-                counters["table"] += 1
-                if identifier:
-                    self.numbers[identifier] = ("table", counters["table"])
+                if identifier or caption_text(value):
+                    counters["table"] += 1
+                    register(identifier, "table", counters["table"])
             for child in value.values():
-                walk(child)
+                walk(child, inside_qa)
 
-        self._inside_qa = False
         walk(blocks)
         self._counters = counters
-        self._next = {"figure": 0, "table": 0, "question": 0}
+        self._next = {"figure": 0, "table": 0, "question": 0, "note": 0}
 
     def number_text(self, kind: str, number: int) -> str:
         prefix = PREFIXES[self.ctx.lang][kind]
@@ -176,13 +238,21 @@ class HtmlRenderer:
     def asset(self, reference: str, theme_asset: bool = False) -> str:
         if not reference:
             return ""
-        if reference.startswith(("https://", "http://", "data:")):
+        if reference.startswith("data:"):
             return reference
+        if reference.startswith(("https://", "http://")):
+            if not self.ctx.inline_assets:
+                return reference
+            if not self.ctx.allow_placeholders:
+                raise HtmlRenderError(
+                    f"Offline single-file HTML requires a local resource, not a remote URL: {reference}")
+            self.ctx.warn("MISSING_ASSET", f"Remote resource omitted in offline single-file HTML: {reference}")
+            return ""
         key = ("theme:" if theme_asset else "") + reference
         if key in self.copied:
             return self.copied[key]
         if theme_asset and self.ctx.theme_dir is not None:
-            origin = (self.ctx.theme_dir / reference)
+            origin = safe_theme_path(self.ctx.theme_dir, reference)
             origin = origin if origin.is_file() else None
         else:
             origin = resource_files._resolve_resource(reference, self.roots)
@@ -378,7 +448,7 @@ class HtmlRenderer:
                 parts.append(f"<{tag}{span}{style}>" + self.blocks(content) + f"</{tag}>")
             return "<tr>" + "".join(parts) + "</tr>"
 
-        html = ['<div class="hypo-table-wrap"><table class="' + " ".join(["hypo-table", *extra_classes]) + '">']
+        html = ['<div class="hypo-table-wrap"><table class="' + escape(" ".join(["hypo-table", *extra_classes]), quote=True) + '">']
         number = self.next_number("table") if (caption or identifier) else 0
         if caption or number:
             label_text = escape(self.number_text("table", number)) if number else ""
@@ -410,7 +480,12 @@ class HtmlRenderer:
                 self.ctx.warn("IGNORED_ATTRIBUTE", "Ignored invalid .table yaml config.")
             children = children[1:]
         caption = escape(str(attrs.get("caption") or config.get("caption") or ""))
-        kind = attrs.get("kind") or attrs.get("type") or str(config.get("type") or "default")
+        raw_kind = str(attrs.get("kind") or attrs.get("type") or config.get("type") or "default").strip().lower()
+        kind = _TABLE_KIND_ALIASES.get(raw_kind, raw_kind)
+        if kind not in TABLE_KINDS:
+            self.ctx.warn("IGNORED_ATTRIBUTE", f"Ignored unsupported table type '{raw_kind}'. Supported table types: "
+                          + ", ".join(sorted(TABLE_KINDS - {"default"})) + ".")
+            kind = "default"
         tables = [child for child in children if child.get("t") == "Table"]
         rest = [child for child in children if child.get("t") != "Table"]
         if not tables:
@@ -425,12 +500,10 @@ class HtmlRenderer:
         name = canonical(classes[0]) if classes else ""
         if "table" in classes:
             name = "table"
-        if "pdf-only" in classes:
+        if self.hidden(classes):
             return ""
         if "web-only" in classes:
             return self.blocks(children)
-        if name in {"answer", "solution"} and self.ctx.answer_mode == "student":
-            return ""
         if "web" in classes and "widget" in attrs:
             return self.widget(attrs, children)
         if "motion" in classes:
@@ -504,6 +577,10 @@ class HtmlRenderer:
                                 c["c"][0][2].append(["choices", ",".join(selected)])
                     break
         letters = {}
+        for child in children:
+            if child.get("t") == "Div" and _attrs(child)[1][:1] == ["choices"]:
+                for position, choice in enumerate((c for c in child["c"][1] if c.get("t") == "Div"), 1):
+                    letters[_attrs(choice)[0]] = chr(64 + position)
         parts, stem = [], []
         number = self.next_number("question")
         self._in_qa = True
@@ -512,19 +589,23 @@ class HtmlRenderer:
                 cls = _attrs(child)[1] if child.get("t") == "Div" else []
                 if cls[:1] == ["choices"]:
                     items = []
-                    for position, choice in enumerate(child["c"][1], 1):
+                    for choice in child["c"][1]:
                         if choice.get("t") == "Div":
-                            letters[_attrs(choice)[0]] = chr(64 + position)
                             items.append("<li>" + self.blocks(choice["c"][1]) + "</li>")
                     parts.append('<ol class="hypo-choices" type="A">' + "".join(items) + "</ol>")
                 elif cls[:1] == ["answer"]:
                     if self.ctx.answer_mode == "student":
                         continue
-                    chosen = [letters.get(x.strip(), "?") for x in re.split(r"[,\s]+", _attrs(child)[2].get("choices", "")) if x.strip()]
+                    selected = [x.strip() for x in re.split(r"[,\s]+", _attrs(child)[2].get("choices", "")) if x.strip()]
+                    unknown = [x for x in selected if x not in letters]
+                    if unknown and kind:
+                        raise HtmlRenderError("unknown selected choice: " + ", ".join(unknown))
+                    if unknown:
+                        self.ctx.warn("IGNORED_ATTRIBUTE", "Unknown selected choice: " + ", ".join(unknown))
+                    chosen = [letters.get(x, "?") for x in selected]
                     prefix = ""
                     if chosen:
                         prefix = ("<p>Answer: " + ", ".join(chosen) + "</p>") if self.ctx.lang == "en" else ("<p>参考选项：" + "、".join(chosen) + "</p>")
-                    block = dict(child)
                     rendered = self.semantic("answer", "", _attrs(child)[2], child["c"][1])
                     parts.append(rendered.replace('<div class="hypo-block-body">', '<div class="hypo-block-body">' + prefix, 1))
                 elif cls[:1] in (["question"], ["hint"], ["solution"]):
@@ -673,7 +754,7 @@ class HtmlRenderer:
     # ---- TikZ → SVG -----------------------------------------------------------
     def diagram(self, code: str) -> str:
         preamble = _DEFAULT_TIKZ_PREAMBLE
-        theme_preamble = self.ctx.theme_dir / "web" / "diagram-preamble.tex" if self.ctx.theme_dir else None
+        theme_preamble = safe_theme_path(self.ctx.theme_dir, "web/diagram-preamble.tex") if self.ctx.theme_dir else None
         if theme_preamble is not None and theme_preamble.is_file():
             preamble = theme_preamble.read_text(encoding="utf-8")
         if shutil.which("xelatex") is None or shutil.which("pdftocairo") is None:

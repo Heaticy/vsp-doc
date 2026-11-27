@@ -7,6 +7,7 @@ from pathlib import Path
 import socketserver
 import threading
 import time
+import urllib.parse
 from typing import Callable, Iterable
 import webbrowser
 
@@ -30,11 +31,36 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+class _SingleFileHandler(_QuietHandler):
+    """Serves exactly one file (``/`` or ``/<name>``); everything else is 404."""
+
+    page = ""
+
+    def translate_path(self, path):
+        requested = urllib.parse.unquote(path.split("?", 1)[0].split("#", 1)[0])
+        if requested in {"/", "/" + self.page}:
+            return str(Path(self.directory) / self.page)
+        return str(Path(self.directory) / ".hypodoc-not-served" / "missing")
+
+    def list_directory(self, path):
+        self.send_error(404)
+        return None
+
+
 def make_server(path: Path, port: int = 8000, host: str = "127.0.0.1") -> tuple[_Server, str]:
-    """Create (not start) a server rooted at an HTML file's directory."""
+    """Create (not start) a server for an output directory or one HTML file.
+
+    A directory (browser deck) is served whole; a single HTML file is served
+    alone so sibling sources and teacher copies stay private.
+    """
     path = Path(path).expanduser().resolve()
-    root, page = (path, "") if path.is_dir() else (path.parent, path.name)
-    handler = partial(_QuietHandler, directory=str(root))
+    if path.is_dir():
+        root, page = path, ""
+        handler = partial(_QuietHandler, directory=str(root))
+    else:
+        root, page = path.parent, path.name
+        single = type("_PageHandler", (_SingleFileHandler,), {"page": page})
+        handler = partial(single, directory=str(root))
     server = _Server((host, port), handler)
     url = f"http://{host}:{server.server_address[1]}/{page}"
     return server, url
@@ -65,7 +91,7 @@ def snapshot(sources: Iterable[Path]) -> dict[Path, float]:
         outputs = {source.with_suffix(".pdf"), source.with_suffix(".html"), source.with_suffix(".tex")}
         for path in [source, *source.parent.rglob("*")]:
             relative = path.relative_to(source.parent).parts
-            if len(relative) > 4 or not path.is_file() or path in outputs:
+            if len(relative) > 4 or not path.is_file() or (path != source and path in outputs):
                 continue
             if any(part.startswith((".", "hypodoc-resources-")) or part.endswith("-web") or part in {"build", "node_modules"}
                    for part in relative[:-1]) or relative[-1].startswith("."):

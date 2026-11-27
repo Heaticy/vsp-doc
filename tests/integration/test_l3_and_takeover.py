@@ -65,12 +65,50 @@ def test_audit_flags_text_outside_page_and_blank_pages(runner, cli_app, tmp_path
     assert result.exit_code == 1
     report = _json(result)
     codes = {(issue["page"], issue["code"]) for issue in report["issues"]}
-    assert (1, "TEXT_OUT_OF_PAGE") in codes and (2, "BLANK_PAGE") in codes
     assert len(list(render.glob("*.png"))) == 2
+    if report["engine"] == "mutool":
+        # Only the unclipped MuPDF trace sees text placed entirely off the page.
+        assert (1, "TEXT_OUT_OF_PAGE") in codes and (2, "BLANK_PAGE") in codes
+    else:
+        assert report["engine"] == "poppler"
+        assert report["checks"] == ["text-bounds", "blank-page"] and (2, "BLANK_PAGE") in codes
     from hypodoc import audit
     fallback = audit.audit_pdf(pdf, engine="poppler")
     assert fallback.engine == "poppler" and fallback.checks == ["text-bounds", "blank-page"]
     assert (2, "BLANK_PAGE") in {(i.page, i.code) for i in fallback.issues}
+
+
+def test_poppler_fallback_flags_partly_visible_overflow(runner, cli_app, tmp_path):
+    if shutil.which("pdftotext") is None:
+        pytest.skip("pdftotext is required")
+    source = tmp_path / "partial.tex"
+    source.write_text("\\documentclass{article}\n\\usepackage[paperwidth=10cm,paperheight=10cm,margin=1cm]{geometry}\n"
+                      "\\usepackage{graphicx}\n\\pagestyle{empty}\n\\begin{document}\nInside.\\par\\noindent"
+                      "\\makebox[0pt][l]{\\hspace{8.4cm}\\scalebox{4}{W}}\\par\n\\newpage\\null\\end{document}\n")
+    pdf = tmp_path / "partial.pdf"
+    assert runner.invoke(cli_app, ["build", str(source), "-o", str(pdf)]).exit_code == 0
+    from hypodoc import audit
+    report = audit.audit_pdf(pdf, engine="poppler")
+    assert report.engine == "poppler" and report.checks == ["text-bounds", "blank-page"]
+    assert {(i.page, i.code) for i in report.issues} == {(1, "TEXT_OUT_OF_PAGE"), (2, "BLANK_PAGE")}
+
+
+@pytest.mark.skipif(shutil.which("mutool") is None, reason="mutool is required for paint order")
+def test_image_covers_text_respects_paint_order(runner, cli_app, tmp_path):
+    shutil.copy(Path(__file__).parents[2] / "src/hypodoc/resources/documents/ink-paper.png", tmp_path / "img.png")
+    source = tmp_path / "order.tex"
+    image = "\\raisebox{-0.5cm}{\\includegraphics[width=6cm,height=2cm]{img}}"
+    source.write_text(
+        "\\documentclass{article}\n\\usepackage[paperwidth=10cm,paperheight=10cm,margin=1cm]{geometry}\n"
+        "\\usepackage{graphicx}\n\\pagestyle{empty}\n\\begin{document}\n"
+        "\\vspace*{2cm}\\noindent\\makebox[0pt][l]{" + image + "}UNDERWORDS here\\par\n\\newpage\n"
+        "\\vspace*{2cm}\\noindent\\makebox[0pt][l]{UNDERWORDS here}" + image + "\\par\n\\end{document}\n")
+    pdf = tmp_path / "order.pdf"
+    assert runner.invoke(cli_app, ["build", str(source), "-o", str(pdf)]).exit_code == 0
+    from hypodoc import audit
+    report = audit.audit_pdf(pdf, engine="mutool")
+    covers = [(i.page, i.code) for i in report.issues if i.code == "IMAGE_COVERS_TEXT"]
+    assert covers == [(2, "IMAGE_COVERS_TEXT")]
 
 
 def _mock_bridge(directory: Path) -> Path:
