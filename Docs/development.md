@@ -14,7 +14,6 @@ HypoDoc 是一个 Python CLI：Markdown 经 Pandoc + Lua filter 转成 LaTeX，�
 | `tex/latex/hypodoc/` | 文档用 TeX 宏包与文档主题（`hypodoc-theme-*.sty`） |
 | `tests/` | `unit/` 不调用 TeX；`integration/` 真实编译 PDF |
 | `Skills/hypodoc/` | AI Skill，语法唯一来源 |
-| `Apps/` `Packages/` `Extensions/` | TypeScript 预览端，已冻结，不进 CI |
 
 ## 环境与测试
 

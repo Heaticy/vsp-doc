@@ -19,10 +19,16 @@ PDF_EVIDENCE_TOOLS = (
     "pdfinfo",
     "pdftotext",
     "pdftoppm",
+    "pdftocairo",
+)
+
+OPTIONAL_AUDIT_TOOLS = (
+    "mutool",
 )
 
 REQUIRED_TEX_PACKAGES = (
     "ctex",
+    "ctexbeamer",
     "fontspec",
     "unicode-math",
     "tikz",
@@ -32,6 +38,9 @@ REQUIRED_TEX_PACKAGES = (
     "geometry",
     "titlesec",
     "eso-pic",
+    "tabularray",
+    "listings",
+    "multicol",
 )
 
 OPTIONAL_TEX_PACKAGES = (
@@ -77,7 +86,11 @@ def collect_doctor_report(target: str = "build") -> DoctorReport:
     if target not in {"convert", "build", "evidence"}:
         raise ValueError("Choose a doctor target: convert, build, evidence.")
     if target == "evidence":
-        return DoctorReport(target, tuple(check_pdf_evidence_tool(n) for n in PDF_EVIDENCE_TOOLS), ())
+        return DoctorReport(
+            target,
+            tuple(check_pdf_evidence_tool(n) for n in PDF_EVIDENCE_TOOLS),
+            tuple(check_optional_tool(n) for n in OPTIONAL_AUDIT_TOOLS),
+        )
     executables = ("pandoc",) if target == "convert" else REQUIRED_EXECUTABLES
     required = [check_executable(name) for name in executables]
     optional: list[CheckResult] = []
@@ -86,6 +99,7 @@ def collect_doctor_report(target: str = "build") -> DoctorReport:
         optional.extend(check_tex_package(name) for name in OPTIONAL_TEX_PACKAGES)
         optional.extend(check_font_family(name) for name in RECOMMENDED_CJK_FONTS)
         optional.extend(check_pdf_evidence_tool(name) for name in PDF_EVIDENCE_TOOLS)
+        optional.extend(check_optional_tool(name) for name in OPTIONAL_AUDIT_TOOLS)
     return DoctorReport(target, tuple(required), tuple(optional))
 
 
@@ -128,7 +142,7 @@ def check_pandoc(executable: str) -> CheckResult:
         if probe.returncode != 0 or "HypoDocProbe" not in probe.stdout:
             return CheckResult("pandoc", False,
                                f"{actual}: Lua filter probe failed. {probe.stderr.strip()}",
-                               "Install a Pandoc build with Lua support; see Docs/installation.md.")
+                               "Install a Pandoc build with Lua support and re-run `hypodoc doctor`.")
         number = actual.split()[1] if len(actual.split()) > 1 else "unknown"
         warning = "" if number in TESTED_PANDOC_VERSIONS else (
             "This version is not in our tested matrix. The filter probe passed; "
@@ -138,7 +152,27 @@ def check_pandoc(executable: str) -> CheckResult:
                            warning=warning)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return CheckResult("pandoc", False, str(exc),
-                           "Check the Pandoc executable and retry; see Docs/installation.md.")
+                           "Check the Pandoc executable on PATH and re-run `hypodoc doctor`.")
+
+
+def check_optional_tool(name: str) -> CheckResult:
+    """Return whether an optional auxiliary CLI tool is available."""
+
+    found = shutil.which(name)
+    if found:
+        return CheckResult(name=name, ok=True, detail=found)
+
+    hint = (
+        "Install MuPDF tools (e.g. `mupdf-tools`) for full PDF geometry/overlap auditing."
+        if name == "mutool"
+        else f"Install `{name}` and ensure it is available on PATH."
+    )
+    return CheckResult(
+        name=name,
+        ok=False,
+        detail=f"{name} was not found on PATH.",
+        remediation=hint,
+    )
 
 
 def check_pdf_evidence_tool(name: str) -> CheckResult:
@@ -153,14 +187,14 @@ def check_pdf_evidence_tool(name: str) -> CheckResult:
         ok=False,
         detail=f"{name} was not found on PATH.",
         remediation=(
-            "Install Poppler PDF tools and ensure "
+            "Install Poppler PDF tools (e.g. `poppler-utils`) and ensure "
             f"`{name}` is available on PATH."
         ),
     )
 
 
 def check_tex_package(name: str) -> CheckResult:
-    """Return whether kpsewhich can resolve a required LaTeX package."""
+    """Return whether kpsewhich can resolve a required LaTeX package or class."""
 
     kpsewhich = shutil.which("kpsewhich")
     if not kpsewhich:
@@ -174,25 +208,30 @@ def check_tex_package(name: str) -> CheckResult:
             ),
         )
 
-    target = f"{name}.sty"
-    result = subprocess.run(
-        [kpsewhich, target],
-        capture_output=True,
-        check=False,
-        text=True,
+    targets = (name,) if name.endswith((".sty", ".cls")) else (
+        (f"{name}.cls",) if name.endswith("beamer") or name in {"ctexbeamer"} else (f"{name}.sty", f"{name}.cls")
     )
-    output = (result.stdout or result.stderr).strip()
-    if result.returncode == 0 and result.stdout.strip():
-        return CheckResult(name=name, ok=True, detail=result.stdout.strip())
+    output = ""
+    for target in targets:
+        result = subprocess.run(
+            [kpsewhich, target],
+            capture_output=True,
+            check=False,
+            text=True,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            return CheckResult(name=name, ok=True, detail=result.stdout.strip())
+        output = (result.stdout or result.stderr).strip() or output
 
-    detail = output or f"kpsewhich could not locate {target}."
+    primary = targets[0]
+    detail = output or f"kpsewhich could not locate {primary}."
     return CheckResult(
         name=name,
         ok=False,
         detail=detail,
         remediation=(
             f"Install the TeX package {name} in your TeX distribution; "
-            f"`kpsewhich {target}` must return a .sty path."
+            f"`kpsewhich {primary}` must return a path."
         ),
     )
 

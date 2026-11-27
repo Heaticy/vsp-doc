@@ -11,8 +11,15 @@
 \ifdefstring{\HypoFontPreset}{portable}{\HypoPortableFontstrue}{}
 \newcommand{\HypoIfFont}[3]{\ifHypoPortableFonts#3\else\IfFontExistsTF{#1}{#2}{#3}\fi}
 \newcommand{\HypoFallback}[2]{\ifHypoPortableFonts\else\typeout{HYPODOC-FONT-FALLBACK: #1 -> #2}\fi}
+\newcommand{\HypoHardFallback}[2]{\typeout{HYPODOC-FONT-FALLBACK: #1 -> #2}}
 \newcommand{\HypoUse}[2]{\ifHypoPortableFonts\else\typeout{HYPODOC-FONT-USE: #1 = #2}\fi}
-\newcommand{\HypoGyre}[2]{#1{texgyre#2}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]}
+\newcommand{\HypoGyre}[2]{%
+  \IfFontExistsTF{texgyre#2-regular.otf}{%
+    #1{texgyre#2}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]%
+  }{%
+    \HypoHardFallback{texgyre#2}{Latin Modern Roman}%
+    #1{Latin Modern Roman}%
+  }}
 
 % Latin roles; #1 is \setmainfont or \setsansfont.
 \newcommand{\HypoLatinTermes}[1]{%
@@ -21,8 +28,13 @@
     \HypoUse{Latin Termes}{TeX Gyre Termes}\HypoGyre#1{termes}}}
 \newcommand{\HypoLatinPagella}[1]{\HypoUse{Latin Pagella}{TeX Gyre Pagella}\HypoGyre#1{pagella}}
 \newcommand{\HypoLatinGaramond}[1]{%
-  \HypoUse{Latin Garamond}{EB Garamond}%
-  #1{EBGaramond}[Extension=.otf,UprightFont=*-Regular,BoldFont=*-SemiBold,ItalicFont=*-Italic,BoldItalicFont=*-SemiBoldItalic]}
+  \IfFontExistsTF{EBGaramond-Regular.otf}{%
+    \HypoUse{Latin Garamond}{EB Garamond}%
+    #1{EBGaramond}[Extension=.otf,UprightFont=*-Regular,BoldFont=*-SemiBold,ItalicFont=*-Italic,BoldItalicFont=*-SemiBoldItalic]%
+  }{%
+    \HypoHardFallback{EBGaramond}{TeX Gyre Pagella}%
+    \HypoLatinPagella{#1}%
+  }}
 % Sans: Inter everywhere it is installed, then the platform defaults.
 \newcommand{\HypoLatinSans}[1]{%
   \HypoIfFont{Inter}{\HypoUse{Latin sans}{Inter}%
@@ -31,9 +43,13 @@
     #1{Helvetica Neue}[BoldFont={Helvetica Neue Medium},Scale=0.94]}{%
   \HypoIfFont{Segoe UI}{\HypoUse{Latin sans}{Segoe UI}%
     #1{Segoe UI}[BoldFont={Segoe UI Semibold},Scale=0.94]}{%
+  \IfFontExistsTF{FiraSans-Regular.otf}{%
     \HypoFallback{Inter, Helvetica Neue, Segoe UI}{Fira Sans}%
     \HypoUse{Latin sans}{Fira Sans}%
-    #1{FiraSans}[Extension=.otf,UprightFont=*-Regular,BoldFont=*-SemiBold,ItalicFont=*-Italic,BoldItalicFont=*-SemiBoldItalic,Scale=0.94]}}}}
+    #1{FiraSans}[Extension=.otf,UprightFont=*-Regular,BoldFont=*-SemiBold,ItalicFont=*-Italic,BoldItalicFont=*-SemiBoldItalic,Scale=0.94]}{%
+    \HypoHardFallback{FiraSans}{Latin Modern Sans}%
+    \HypoUse{Latin sans}{Latin Modern Sans}%
+    #1{Latin Modern Sans}[Scale=0.94]}}}}}
 
 % Chinese roles; #1 is \setCJKmainfont or \setCJKsansfont.
 % Song: a book-weight serif; bold resolves to SemiBold where the family has one.
@@ -63,11 +79,19 @@
     \HypoUse{CJK Hei}{FandolHei}%
     #1{FandolHei-Regular.otf}[BoldFont=FandolHei-Bold.otf]}}}}}}
 
-% Math roles.
-\newcommand{\HypoMathTermes}{\setmathfont{texgyretermes-math.otf}}
-\newcommand{\HypoMathPagella}{\setmathfont{texgyrepagella-math.otf}}
-\newcommand{\HypoMathGaramond}{\setmathfont{Garamond-Math.otf}[StylisticSet=7]}
-\newcommand{\HypoMathSans}{\setmathfont{FiraMath-Regular.otf}}
+% Math roles (every face safely falls back to Latin Modern Math).
+\newcommand{\HypoMathTermes}{%
+  \IfFontExistsTF{texgyretermes-math.otf}{\setmathfont{texgyretermes-math.otf}}{%
+    \HypoHardFallback{texgyretermes-math.otf}{Latin Modern Math}\setmathfont{latinmodern-math.otf}}}
+\newcommand{\HypoMathPagella}{%
+  \IfFontExistsTF{texgyrepagella-math.otf}{\setmathfont{texgyrepagella-math.otf}}{%
+    \HypoHardFallback{texgyrepagella-math.otf}{Latin Modern Math}\setmathfont{latinmodern-math.otf}}}
+\newcommand{\HypoMathGaramond}{%
+  \IfFontExistsTF{Garamond-Math.otf}{\setmathfont{Garamond-Math.otf}[StylisticSet=7]}{%
+    \HypoHardFallback{Garamond-Math.otf}{Latin Modern Math}\setmathfont{latinmodern-math.otf}}}
+\newcommand{\HypoMathSans}{%
+  \IfFontExistsTF{FiraMath-Regular.otf}{\setmathfont{FiraMath-Regular.otf}}{%
+    \HypoHardFallback{FiraMath-Regular.otf}{Latin Modern Math}\setmathfont{latinmodern-math.otf}}}
 
 \newcommand{\HypoFonts}[5]{%
   \def\HypoBodyLatin{#1}\def\HypoBodyChinese{#2}%
@@ -81,9 +105,15 @@
   \HypoIfFont{Consolas}{\HypoUse{mono}{Consolas}\setmonofont{Consolas}[Scale=MatchLowercase]}{%
   \HypoIfFont{Cascadia Mono}{\HypoUse{mono}{Cascadia Mono}\setmonofont{Cascadia Mono}[Scale=MatchLowercase]}{%
   \HypoIfFont{Menlo}{\HypoUse{mono}{Menlo}\setmonofont{Menlo}[Scale=MatchLowercase]}{%
+  \IfFontExistsTF{Inconsolatazi4-Regular.otf}{%
     \HypoFallback{Consolas, Cascadia Mono, Menlo}{Inconsolata}%
     \HypoUse{mono}{Inconsolata}%
-    \setmonofont{Inconsolatazi4}[Extension=.otf,UprightFont=*-Regular,BoldFont=*-Bold,Scale=MatchLowercase]}}}%
-  \IfFontExistsTF{Noto Sans Mono CJK SC}{\setCJKmonofont{Noto Sans Mono CJK SC}}{\setCJKmonofont{FandolFang-Regular.otf}}%
+    \setmonofont{Inconsolatazi4}[Extension=.otf,UprightFont=*-Regular,BoldFont=*-Bold,Scale=MatchLowercase]}{%
+    \HypoHardFallback{Inconsolatazi4}{Latin Modern Mono}%
+    \HypoUse{mono}{Latin Modern Mono}%
+    \setmonofont{Latin Modern Mono}[Scale=MatchLowercase]}}}}%
+  \IfFontExistsTF{Noto Sans Mono CJK SC}{\setCJKmonofont{Noto Sans Mono CJK SC}}{%
+    \HypoHardFallback{Noto Sans Mono CJK SC}{FandolFang}%
+    \setCJKmonofont{FandolFang-Regular.otf}}%
   \csname HypoMath\HypoMathRole\endcsname
   \typeout{HYPODOC-FONT: body=\HypoBodyLatin/\HypoBodyChinese; display=\HypoDisplayLatin/\HypoDisplayChinese; math=\HypoMathRole}}

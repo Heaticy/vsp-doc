@@ -26,13 +26,11 @@ packages = ["src/hypodoc"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "tex/latex/hypodoc" = "hypodoc/tex/latex/hypodoc"
-"themes/plain" = "hypodoc/themes/plain"
 
 [tool.hatch.build.targets.sdist]
 include = [
     "/src",
     "/tex",
-    "/themes",
     "/README.md",
     "/LICENSE",
     "/CHANGELOG.md",

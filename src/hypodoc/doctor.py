@@ -25,7 +25,7 @@ def run(target: str = "build", json_output: bool = False) -> None:
         if report.optional:
             _print_section("Optional (not required for this operation)", report.optional, optional=True)
         typer.echo("Ready. Build a sample to check its fonts and layout." if report.ok else
-                   "Missing requirements. See Docs/installation.md for installation and troubleshooting.")
+                   "Missing requirements. Install the missing tools/packages listed above and re-run `hypodoc doctor`.")
     if not report.ok:
         raise typer.Exit(code=1)
 

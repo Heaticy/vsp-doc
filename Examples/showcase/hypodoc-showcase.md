@@ -116,11 +116,13 @@ available for AI authors and human maintainers:
 
 | Theme ID | 用途 | Visual cue |
 | --- | --- | --- |
-| `plain` | 基础兼容和调试 | minimal baseline |
+| `plain` | 基础兼容、文告和事务文书 | minimal baseline |
 | `classic-readable` | 长文、教程、书籍 | readable classic |
+| `course-notes` | 课程笔记、公式推导与讲义 | editorial course notes |
+| `professional-doc` | 技术说明、报告与工程文档 | blue-slate editorial |
 | `tech-minimal` | 技术指南和表格密集资料 | compact technical |
-| `warm-handbook` | 手册、课程笔记、解释型材料 | warm handbook |
-| `academic-clean` | 正式笔记和研究风格报告 | academic clean |
+| `warm-handbook` | 手册、复习题和解释型材料 | warm handbook |
+| `ink-paper` | 古风文告与作业要求（`layout: handout`） | ink-wash handout |
 
 这张 contact sheet 让 README banner 在一张图中同时展示主题矩阵、正文、语义块、
 question / answer、table 和 figure 证据。

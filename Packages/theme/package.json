@@ -1,8 +1,0 @@
-{
-  "name": "@hypodoc/theme",
-  "version": "0.3.0-rc.1",
-  "private": true,
-  "exports": {
-    "./tokens.css": "./src/tokens.css"
-  }
-}

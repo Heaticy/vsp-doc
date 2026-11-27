@@ -88,9 +88,7 @@ school_cover: diagonal
 
 ## 查看与交付
 
-VS Code 扩展提供 Marp Slides 实时预览、单页/连续查看、源码定位和离线 HTML 导出，不需要先安装 TeX。可选择 VSP-Marp 仓库中的本地主题 CSS；见 [VS Code 指南](Docs/vscode.md)。此路线与下述 LaTeX PDF 是不同渲染后端，高级标记尚未全部映射。
-
-交付 Markdown、实际素材和 PDF。Desktop / VS Code 用于查看；浏览器打印不等同于 LaTeX 导出。当前不输出可编辑 `.pptx` 或 `.docx`。
+交付 Markdown、实际素材和 PDF；幻灯片还可用 `hypodoc build slides.md --format html` 导出离线网页。当前不输出可编辑 `.pptx` 或 `.docx`。
 
 ## 指南
 

@@ -19,14 +19,17 @@ hypodoc doctor
 | --- | --- |
 | `hypodoc init` | 只需 Python CLI |
 | `hypodoc convert`（生成 TeX） | Pandoc |
-| `hypodoc build`（生成 PDF） | Pandoc、XeLaTeX、latexmk、中文 TeX 宏包 |
-| 把 PDF 渲染成图片检查 | 可选 Poppler：`pdftoppm`、`pdftotext`、`pdfinfo` |
+| `hypodoc build`（生成 PDF） | Pandoc、XeLaTeX、latexmk、中文 TeX 宏包与字体包 |
+| 导出离线 HTML 中的 PDF/TikZ 矢量图 | Poppler：`pdftocairo`（`poppler-utils`） |
+| `hypodoc audit` / 把 PDF 渲染成图片检查 | 可选 Poppler（`pdftoppm`、`pdftotext`、`pdfinfo`）与可选 MuPDF（`mupdf-tools` 中的 `mutool`） |
 
 **Ubuntu / Debian**
 
 ```sh
 sudo apt-get update
-sudo apt-get install -y python3-venv pandoc texlive-xetex texlive-latex-extra texlive-lang-chinese latexmk fonts-noto-cjk poppler-utils
+sudo apt-get install -y python3-venv pandoc texlive-xetex texlive-latex-extra texlive-lang-chinese texlive-fonts-extra fonts-texgyre-math latexmk fonts-noto-cjk poppler-utils
+# 可选：启用完整几何越界/图文遮挡审计
+sudo apt-get install -y mupdf-tools
 ```
 
 **macOS**：Python 3.11+、[Pandoc](https://pandoc.org/installing.html)、[MacTeX](https://tug.org/mactex/)（完整版；BasicTeX 需自行补中文宏包）。Homebrew 用户可 `brew install python pandoc poppler`。重开终端确认 `/Library/TeX/texbin` 在 PATH 中。

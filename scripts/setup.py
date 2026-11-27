@@ -16,7 +16,7 @@ import venv
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ["python3-venv", "pandoc", "texlive-xetex", "texlive-latex-extra", "texlive-lang-chinese",
-            "latexmk", "fonts-noto-cjk", "poppler-utils"]
+            "texlive-fonts-extra", "fonts-texgyre-math", "latexmk", "fonts-noto-cjk", "poppler-utils"]
 LAUNCHER_MARKER = "Managed by HypoDoc setup"
 
 
@@ -107,20 +107,29 @@ def main():
 
     environment = ROOT / ".venv"
     marker = environment / ".hypodoc-managed"
-    if environment.is_symlink() or (environment.exists() and not marker.is_file()):
-        parser.error("根目录 .venv 不是本工具创建的环境；为避免覆盖，请先将它移到其他位置。")
-    if not environment.exists():
+    if environment.is_symlink():
+        parser.error("根目录 .venv 是软链接；为避免覆盖，请先将它移到其他位置。")
+    reused_uv_venv = False
+    if environment.exists():
+        if marker.is_file():
+            if marker.read_text().strip() != str(ROOT):
+                parser.error("此 .venv 属于另一份仓库，请使用对应仓库或新的工作目录。")
+        elif (environment / "pyvenv.cfg").is_file():
+            # Reuse an existing local virtualenv (e.g. created by `uv sync`) safely.
+            reused_uv_venv = True
+        else:
+            parser.error("根目录 .venv 不是有效的 Python 虚拟环境；为避免覆盖，请先将它移到其他位置。")
+    else:
         environment.mkdir()
         marker.write_text(str(ROOT) + "\n", encoding="utf-8")
-    elif marker.read_text().strip() != str(ROOT):
-        parser.error("此 .venv 属于另一份仓库，请使用对应仓库或新的工作目录。")
     uv = shutil.which("uv")
-    try:
-        venv.EnvBuilder(with_pip=uv is None).create(environment)
-    except Exception as exc:
-        parser.error(f"无法创建虚拟环境：{exc}。Ubuntu/Debian 可先安装 python3-venv；补齐后可安全重试。")
     binary = environment / ("Scripts" if os.name == "nt" else "bin")
     python = binary / ("python.exe" if os.name == "nt" else "python")
+    if not (reused_uv_venv and python.exists()):
+        try:
+            venv.EnvBuilder(with_pip=uv is None).create(environment)
+        except Exception as exc:
+            parser.error(f"无法创建虚拟环境：{exc}。Ubuntu/Debian 可先安装 python3-venv；补齐后可安全重试。")
     cli = binary / ("hypodoc.exe" if os.name == "nt" else "hypodoc")
     project = ROOT
     if uv:

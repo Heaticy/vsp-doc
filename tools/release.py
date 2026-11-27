@@ -62,8 +62,10 @@ def build(output=None, allow_dirty=False):
     kit = output / f"hypodoc-guides-skills-{value}.zip"
     with zipfile.ZipFile(kit, "w", zipfile.ZIP_DEFLATED) as archive:
         paths = [ROOT / "README.md", ROOT / "LICENSE", ROOT / "CHANGELOG.md"]
-        paths += [p for p in (ROOT / "Docs").glob("*.md") if p.name not in {"architecture.md", "security.md"}]
-        paths += [p for folder in ("Skills/Authoring", "Skills/LaTeX") for p in (ROOT / folder).rglob("*") if p.is_file()]
+        paths += [p for p in (ROOT / "Docs").glob("*.md") if p.name != "security.md"]
+        paths += [p for p in (ROOT / "Skills" / "hypodoc").rglob("*") if p.is_file()]
+        if (ROOT / "Skills" / "README.md").is_file():
+            paths.append(ROOT / "Skills" / "README.md")
         for path in sorted(paths):
             archive.write(path, path.relative_to(ROOT))
     (output / "RELEASE_NOTES.md").write_text(notes(value))

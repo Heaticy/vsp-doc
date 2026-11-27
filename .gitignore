@@ -26,7 +26,8 @@ Skills/LaTeX-workspace/
 
 # Distribution output
 /release/
-Apps/Desktop/release/
+# Local leftovers of the retired TypeScript apps.
+Apps/
 
 # Local tooling
 .DS_Store

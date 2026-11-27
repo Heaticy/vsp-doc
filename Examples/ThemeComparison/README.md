@@ -13,7 +13,8 @@ python3 Examples/ThemeComparison/build.py --all-school-covers
 正常写作不需要运行这个对照脚本：
 
 ```sh
-hypodoc init slides.md --template slides --theme school --school-cover diagonal
+hypodoc init slides.md --template slides --theme school
+# 如需斜切封面，在 frontmatter 添加：school_cover: diagonal
 hypodoc build slides.md
 ```
 

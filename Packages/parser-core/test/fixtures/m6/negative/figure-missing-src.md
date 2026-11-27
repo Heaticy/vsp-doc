@@ -1,2 +1,0 @@
-::: {.figure caption="Missing source"}
-:::

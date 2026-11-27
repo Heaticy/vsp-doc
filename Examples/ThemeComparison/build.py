@@ -68,11 +68,20 @@ def main():
         variants.append(("school", "diagonal" if args.school_cover == "standard" else "standard"))
     reports = []
     bodies = set()
+    base_source = (HERE / "Experiment.md").read_text(encoding="utf-8")
     for theme, cover in variants:
         name = "Experiment-" + theme + ("-" + cover if cover else "")
-        options = ["--theme", theme] + (["--school-cover", cover] if cover else [])
-        run([cli, "convert", "Experiment.md", "--output", name + ".tex", *options])
-        report = json.loads(run([cli, "build", "Experiment.md", "--output", name + ".pdf", "--strict", "--json", *options]))
+        variant_source = OUT / (name + ".md")
+        if cover:
+            variant_text = base_source.replace("theme: school", f"theme: school\nschool_cover: {cover}", 1)
+            if "school_cover:" not in variant_text:
+                variant_text = variant_text.replace("---\n", f"---\nschool_cover: {cover}\n", 1)
+        else:
+            variant_text = base_source
+        variant_source.write_text(variant_text, encoding="utf-8")
+        options = ["--theme", theme]
+        run([cli, "convert", variant_source.name, "--output", name + ".tex", *options])
+        report = json.loads(run([cli, "build", variant_source.name, "--output", name + ".pdf", "--strict", "--json", *options]))
         text = (OUT / (name + ".tex")).read_text()
         body = text.split("% BEGIN SHARED CONTENT")[1].split("% END SHARED CONTENT")[0]
         bodies.add(hashlib.sha256(body.encode()).hexdigest())
