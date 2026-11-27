@@ -35,13 +35,14 @@ def test_pdf_resources_ignore_web_only_images():
     assert list(resource_files._resource_references_from_ast(doc)) == []
 
 
-@pytest.mark.skipif(shutil.which("pandoc") is None, reason="Pandoc is required for the build contract")
-def test_browser_widgets_load_external_modules_and_copy_attribute_files(tmp_path):
+def _widget_deck(tmp_path, web_manifest=None):
     theme = tmp_path / "theme"
     (theme / "web/widgets").mkdir(parents=True)
     (theme / "theme.tex").write_text("% minimal external theme")
     (theme / "web/theme.css").write_text("body { background: #123; }")
     (theme / "web/widgets/example.js").write_text("customElements.define('si-example',class extends HTMLElement{});")
+    if web_manifest is not None:
+        (theme / "web/theme.json").write_text(json.dumps(web_manifest))
     (tmp_path / "portrait.png").write_bytes(b"image placeholder")
     source = tmp_path / "slides.md"
     source.write_text('---\nprofile: beamer\ntheme: ./theme\n---\n\n### Example\n\n'
@@ -49,10 +50,25 @@ def test_browser_widgets_load_external_modules_and_copy_attribute_files(tmp_path
                       '::: {.pdf-only}\nPDF only.\n:::\n')
     output = tmp_path / "output"
     result = web_slides.build_html(source, output)
-    html = result.output_path.read_text()
-    assert '<si-example photo="portrait.png" step="2" hidden>' in html
+    return output, result.output_path.read_text()
+
+
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="Pandoc is required for the build contract")
+def test_browser_widgets_load_external_modules_and_copy_attribute_files(tmp_path):
+    output, html = _widget_deck(tmp_path)
+    assert '<div class="hypo-widget" data-widget="example" data-photo="portrait.png" data-step="2">' in html
+    assert '<div class="hypo-widget-fallback">' in html
+    assert "<si-" not in html and "si-example" not in html
     assert "Original content." in html
     assert "PDF only." not in html
-    assert "import('./theme/widgets/example.js')" in html
+    assert '<script type="module" src="theme/widgets/example.js"></script>' in html
+    assert '<link rel="stylesheet" href="theme/theme.css">' in html
     assert (output / "portrait.png").read_bytes() == b"image placeholder"
     assert (output / "vendor/reveal/reveal.js").is_file()
+
+
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="Pandoc is required for the build contract")
+def test_widget_tag_prefix_from_theme_manifest_emits_custom_elements(tmp_path):
+    _, html = _widget_deck(tmp_path, {"widget_tag_prefix": "si-"})
+    assert '<si-example photo="portrait.png" step="2" hidden></si-example>' in html
+    assert '"widgetPrefix": "si-"' in html
