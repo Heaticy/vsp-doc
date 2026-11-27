@@ -1,20 +1,20 @@
 # HypoDoc
 
-**把材料交给 AI，用 Markdown 写出文档和 Slides，生成 PDF 与离线网页。**
+**把材料交给 AI，用语义 Markdown 写出文档和幻灯片，生成 PDF 与离线网页。**
 
-适合中文技术文档、项目说明、复习资料、速查表和学术演示。源文件始终可编辑；不需要手工维护生成的 LaTeX。
-
-以下介绍当前源码提供的功能；已发布安装包的能力以对应 Release 说明为准。用 `hypodoc --version` 查看安装版本。
+适合中文技术文档、课程笔记、复习题、通知、事务文书、速查表和学术演示。源文件始终可编辑；不需要手工维护生成的 LaTeX。用 `hypodoc --version` 查看安装版本。
 
 ![文档排版示例](assets/readme/showcase-banner.png)
 
-## 让 AI 帮你完成
+## 一套底座 × 两大体裁 × 三层深度
 
-把仓库链接、材料和要求发给能够执行终端命令的 AI：
+| | 说明 |
+| --- | --- |
+| **1 套薄底座** | 共享语义核：同一份 Markdown 的语义块（`note`、`qa`、`.figure`、`.table`…）、答案模式、交叉引用和诊断在 PDF 与网页中含义一致；无法表达的写法降级为保留内容的警告，而不是静默丢失。 |
+| **2 大体裁** | **Doc**：`book` 长文、`article` 短文，以及 `handout`（文告）、`sheet`（事务文书）、`cheatsheet`（速查表）版式。**Slides**：`profile: beamer` 的演示。 |
+| **3 层深度** | **L1** 语义 Markdown → PDF（内置主题，或经 `theme.json` 接管外部 Beamer 主题）；**L2** 同一份 Markdown → 纯净 HTML（单文件文档或离线 Reveal 幻灯片）；**L3** 直接编译手写 `.tex`（`hypodoc-base.sty`、vsp-beamer 等）。 |
 
-> 请使用 https://github.com/HypoxanthineOvO/HypoDoc 把下面的材料整理成中文文档或 Slides。先读 README，运行环境准备，涉及系统软件安装先征求我的确认。创建 Markdown，选择适合的主题，生成并检查 PDF，交付源文件和成品。材料如下：……
-
-详细流程见 [AI 使用指南](Docs/ai-guide.md)。只能聊天、不能执行工具的 AI 可以协助写源文件，但不能代替本机构建。
+设计细节见 [架构说明](Docs/architecture.md)。
 
 ## 第一次使用
 
@@ -24,88 +24,83 @@
 git clone https://github.com/HypoxanthineOvO/HypoDoc.git
 cd HypoDoc
 python3 scripts/setup.py
-```
-
-脚本准备独立 Python 环境和用户级 `hypodoc` 命令，检查 Pandoc / TeX；**不自动执行系统安装，不修改 shell 配置**。缺依赖时会告诉你怎么补齐。普通用户不需要 Node.js。
-
-如果命令目录不在 PATH 中，可以重开终端或使用脚本打印的完整 CLI 路径。Windows 使用 `python scripts/setup.py`。系统安装、更新、卸载与平台说明见 [安装指南](Docs/installation.md)。
-
-## 三条命令，得到第一份 Slides
-
-```sh
-hypodoc init slides.md --template slides --theme school
 hypodoc doctor
-hypodoc build slides.md
 ```
 
-生成 `slides.pdf`。编辑 `slides.md` 后再次构建即可。
+脚本准备独立 Python 环境和用户级 `hypodoc` 命令，检查 Pandoc / TeX；**不自动执行系统安装，不修改 shell 配置**。系统依赖、平台说明、更新与卸载见 [安装指南](Docs/installation.md)。
 
-创建长文同样简单：
+## 开箱命令
 
 ```sh
-hypodoc init document.md --template document
-hypodoc build document.md
+# Slides：PDF 与离线网页
+hypodoc init talk.md --template slides --theme simple
+hypodoc build talk.md                      # talk.pdf
+hypodoc build talk.md --format html        # talk-web/index.html
+hypodoc preview talk-web --open            # 本地 HTTP 预览
+
+# Doc：长文、通知、复习题
+hypodoc init notes.md --template notes
+hypodoc build notes.md --strict --json     # 溢出或缺字时失败，保留旧 PDF
+hypodoc build notes.md --format html       # 单文件、手机可读的 notes.html
+
+# 复习题一源两版
+hypodoc init review.md --template review
+hypodoc build review.md                                     # 学生版（无答案）
+hypodoc build review.md --answer-mode review -o review-answers.pdf
+
+# 编辑时自动重建
+hypodoc watch talk.md --format html
+
+# L3：直接编译手写 TeX，再做几何审计
+hypodoc build paper.tex --keep-temp build/tex-debug
+hypodoc audit paper.pdf --render-dir build/pages --json
 ```
 
-需要指定位置时加 `--output build/result.pdf`；需要 TeX 时用 `hypodoc convert slides.md`。同一份 Slides 可输出离线 Reveal.js 网页：
+`init --template` 可选：`document` `notes` `article` `review` `cheatsheet` `notice` `assignment` `sheet` `slides`。不会覆盖已有文件。
 
-```sh
-hypodoc build slides.md --format html --output build/web/
-python3 -m http.server --directory build/web/ 8000
-```
+## 主题
 
-用浏览器打开 `http://127.0.0.1:8000/`。Reveal.js 随包提供，不依赖 CDN；图片保持原分辨率，PDF/TikZ 图在构建时转成 SVG。外部主题可用语义 div/span 为 PDF 和网页分别定义布局，并从主题的 `web/widgets/` 加载交互控件。写法见[幻灯片语法](Skills/hypodoc/references/syntax.md#同一份源文件输出网页)，接口见[主题作者文档](Docs/themes-and-fonts.md#双目标语义构件接口)。
+`hypodoc themes` 列出全部内置主题及适用 profile。
 
-## 选择样式与模板
-
-| Slides 主题 | 特点 |
+| 幻灯片主题 | 特点 |
 | --- | --- |
-| `school` | 上海科技大学标识、完整章节导航与双层页脚；标准／斜切封面 |
-| `simple` | 淡底、细线、克制的内容层级 |
-| `nature` | 自然摄影封面、浅色几何正文背景、协调的彩色内容块 |
+| `simple` | 默认；淡底、细线、克制的内容层级 |
+| `school` | 上海科技大学标识、章节导航与双层页脚；`school_cover: standard / diagonal` |
+| `academic` | 组会与论文分享，公式和定理友好 |
+| `lecture` | 讲课节奏：题目、提示、答案 |
+| `pitch` | 路演评审，结论先行、大字少字 |
+| `nature` | 自然摄影封面、浅色几何正文 |
+| `ink` | 宣纸宋体朱印，与文档主题 `ink-paper` 配套 |
+| `dark` | 深色背景，适合暗场投影 |
 
-```yaml
----
-title: 我的报告
-profile: beamer
-theme: school
-school_cover: diagonal
----
-```
+文档主题：`plain` `classic-readable` `course-notes` `professional-doc` `tech-minimal` `warm-handbook` `ink-paper`。
 
-`school_cover` 可选 `standard`、`diagonal`。主题与素材随包提供，普通构建不会联网克隆主题。
-
-只做一两页正文时，使用 `hypodoc init short.md --template slides-short`：默认无封面、无章节分隔页。已有演示也可设置 `title_page: false` 关闭封面，保留 `title` 作为文档元数据。
-
-文档入口包括文稿、演示、文告与事务文书（Sheet）。`init --template` 可选 `document`（长文）、`article`（短文）、`handout`（通用文告）、`assignment`（作业要求）、`notice`（通知）、`sheet`（通用事务文书）、`project`（项目任务）、`notes`（课程笔记）、`report`（技术说明）、`slides`、`review`（复习题）、`cheatsheet`（速查表）。Article 默认首页标题区、不额外插入封面和目录；Book 保留长文结构。Sheet 支持文字与表格混排、共用编号说明，默认竖版，可选横版。层级和写法见[文档大类与模板](Docs/document-types.md)。用 `hypodoc themes` 查看主题；常用写法见[写作指南](Docs/authoring.md)。
+外部主题有三种接入方式：在 `theme.tex` 中只覆盖样式；在 `theme.json` 中接管文档类、字体与页面命令（例如 [vsp-beamer](Docs/vsp-beamer.md)）；以及通过 `web/theme.json` 为网页提供样式、脚本和自定义控件。见 [主题与字体](Docs/themes-and-fonts.md)。
 
 ## 不止是“编译成功”
 
-- `hypodoc build slides.md --json`：机器可读的输出路径、溢出与字体提示。
-- `hypodoc build slides.md --strict`：遇到溢出或缺字则失败，不替换已有 PDF。
-- 字体优先使用熟悉的 Times / Consolas / Cascadia；缺少时使用 TeX 发行版的后备字体并明确提示。无需为构建安装商业字体。
-- PDF 仍需检查内容和排版；日志不能覆盖所有绝对定位或图片中的问题。
+- `--json`：机器可读的输出路径与诊断（`LAYOUT_OVERFLOW`、`UNDEFINED_REFERENCE`、`FLOAT_TOO_LARGE`、`MISSING_GLYPH`、`FONT_FALLBACK`…），定位到幻灯片标题、章节或页码；出错时输出 `{"ok": false, "error": ...}`。
+- `--strict`：大于 2pt 的水平溢出、任何垂直溢出、浮动体过大或缺字都会失败，不替换已有 PDF；2pt 以内的微小溢出只作警告。
+- `hypodoc audit`：检查文字与图片越出页面、图片遮挡正文、空白页，并可逐页输出 PNG。日志与审计都不能代替人工看页。
 
-## 查看与交付
+## 让 AI 帮你完成
 
-交付 Markdown、实际素材和 PDF；幻灯片还可用 `hypodoc build slides.md --format html` 导出离线网页。当前不输出可编辑 `.pptx` 或 `.docx`。
+把仓库链接、材料和要求发给能执行终端命令的 AI，并让它读 [`Skills/hypodoc/SKILL.md`](Skills/hypodoc/SKILL.md)。Skill 按 `plan → assets → generate → build → audit → polish` 闭环工作，并在 L1/L2/L3 之间选择合适的深度。安装方式见 [Skills/README.md](Skills/README.md)。
 
 ## 指南
 
-[安装](Docs/installation.md) · [AI 使用](Docs/ai-guide.md) · [写作](Docs/authoring.md) · [开发](Docs/development.md) · [测试](Docs/testing.md) · [发布](Docs/releasing.md)
+[文档目录](Docs/README.md) · [安装](Docs/installation.md) · [架构](Docs/architecture.md) · [主题与字体](Docs/themes-and-fonts.md) · [vsp-beamer](Docs/vsp-beamer.md) · [升级](Docs/upgrading.md) · [开发](Docs/development.md) · [发布](Docs/releasing.md) · [更新记录](CHANGELOG.md) · [路线图](ROADMAP.md)
 
-渲染器参考：[用户指南](Docs/renderer/user-guide.md) · [主题](Docs/renderer/themes.md) · [字体](Docs/renderer/fonts.md) · [Slides](Docs/renderer/beamer.md) · [图片](Docs/renderer/figures.md) · [CLI](Docs/renderer/reference/cli.md)
+写作语法：[语法参考](Skills/hypodoc/references/syntax.md)。
 
 ## 开发
 
-在仓库根目录用 uv 运行，不需要先执行 setup：
-
 ```sh
 uv sync --group dev
-uv run hypodoc build src/hypodoc/resources/starters/beamer.md --output build/slides.pdf
+uv run hypodoc build src/hypodoc/resources/starters/slides.md --output build/slides.pdf
 uv run python -m pytest -q
 ```
 
-测试会真实编译 PDF，需要 Pandoc、XeLaTeX、latexmk 和 poppler-utils。
+集成测试真实编译 PDF，需要 Pandoc、XeLaTeX、latexmk 与 poppler-utils；`mutool`（mupdf-tools）可选。
 
 第一方代码使用 [MIT](LICENSE)。第三方主题、摄影素材与学校标识保留各自条款，见 [资源说明](src/hypodoc/resources/slides/NOTICE.md)；学校样式不表示学校背书。依赖许可见 [清单](reports/third-party-licenses.md)。

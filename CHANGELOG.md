@@ -1,5 +1,19 @@
 # 更新记录
 
+## 2.0.0（未发布）
+
+“1 套薄底座 × 2 大体裁 × 3 层深度”。见 [架构](Docs/architecture.md)。
+
+- **L2 纯净 HTML**：新的 `html_render.py` 把 Pandoc AST 映射到干净的语义 DOM（`.hypo-slide`、`.hypo-block`、`.hypo-qa`、`.hypo-table`、`.hypo-figure`、`.hypo-cols`、`.hypo-grid`），离线 KaTeX 渲染公式，内置明暗两套配色与 `◐` 切换。不再硬编码 `<si-*>`、层级条、英文 `lang` 或课程校徽。
+- 文档（article / book / handout / sheet / notes / review）可 `--format html` 输出单文件 HTML（内联 CSS、KaTeX 字体与图片），手机 480px 可读；`answer_mode` 在网页中同样生效。
+- 幻灯片网页的主题设置移到 `web/theme.json`（或 `components.json` 的 `web` 段）：`styles`、`scripts`、`widget_tag_prefix`、`exclude_globs`、`logo`、`logo_light`、`palette`。**迁移**：依赖 `<si-NAME>` 的课程主题需加 `"widget_tag_prefix": "si-"`。运行时 `window.HypoDeck` 派发 `hypo:enter` / `hypo:leave` / `hypo:theme`，并保留 `slideenter` / `slideleave`。
+- 新命令 `hypodoc preview`（本地 HTTP 预览）与 `hypodoc watch`（文件与素材变动自动重建）。
+- **L3**：`hypodoc build foo.tex [--tex-root DIR] [--keep-temp DIR]` 跳过 Pandoc 直接编译手写 TeX；新增 `hypodoc-base.sty`。
+- **theme.json 接管模式**：外部主题可声明 `document_class`、`manage_fonts`、`texinputs`、`preamble`、页面命令与 `block_mapping`，用 HypoDoc Markdown 输出 vsp-beamer 等主题的 PDF。见 [vsp-beamer 指南](Docs/vsp-beamer.md)。
+- **`hypodoc audit`**：检查文字/图片越界、图片遮挡正文与空白页，可输出逐页 PNG 与 JSON（优先 `mutool`，降级到 Poppler）。
+- 诊断：`--strict` 对 2pt 以内的 `Overfull \hbox` 只警告（`LAYOUT_OVERFLOW_MINOR`）；新增 `UNDEFINED_REFERENCE`、`FLOAT_TOO_LARGE` 与页码定位；`--keep-temp` 保留构建目录。
+- 文档、Skill 重写；Skill 目录自包含，新增链接守卫测试与 Golden 场景矩阵测试。
+
 ## 1.1.0（未发布）
 
 - `hypodoc build --format html` 生成离线 Reveal.js 5.2.1 幻灯片，运行时随包提供，图片复制原件，PDF 图形与独立 TikZ 转 SVG。

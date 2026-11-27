@@ -60,7 +60,7 @@
 
 ## 外部幻灯片主题
 
-课程仓库可以维护一个主题目录，让多份讲义共用。目录必须包含 `theme.tex`，其余文件可按需放图片、PDF 和子 `.tex`。`theme` 的路径规则见[语法参考](../Skills/hypodoc/references/syntax.md#frontmatter)；路径相对于源 Markdown 所在目录，CLI `build --theme` / `convert --theme` 也按这个目录解析，并覆盖 frontmatter。中文和空格目录均可用。
+课程仓库可以维护一个主题目录，让多份讲义共用。目录必须包含 `theme.tex`（样式覆盖）或 `theme.json`（接管模式），其余文件可按需放图片、PDF 和子 `.tex`。`theme` 的路径规则见[语法参考](../Skills/hypodoc/references/syntax.md#frontmatter)；路径相对于源 Markdown 所在目录，CLI `build --theme` / `convert --theme` 也按这个目录解析，并覆盖 frontmatter。中文和空格目录均可用。
 
 例如，讲义选择 `theme: ../../主题/si100b-circuit`，主题目录里放 `theme.tex`、`assets/logo.pdf` 和 `parts/header.tex`。构建会只读主题源目录，在临时目录中使用快照；`convert` 则在输出 TeX 旁导出 `hypodoc-resources-<内容摘要>/`，共享层放在目录根部，整个外部主题的文件放在 `theme/` 下。移动 TeX 时连同资源目录一起移动，在 TeX 所在目录编译即可，原主题目录无需保留。
 
@@ -80,6 +80,12 @@ uv run hypodoc build Examples/external-theme/slides.md --strict -o build/externa
 uv run hypodoc convert Examples/external-theme/slides.md -o build/external-theme.tex
 # 可在 build/ 中运行 latexmk -xelatex external-theme.tex
 ```
+
+### theme.json 接管模式
+
+`theme.tex` 只在 HypoDoc 的 `ctexbeamer` 底座上覆盖样式。若外部主题自带完整的文档类、字体和页面装饰（例如 vsp-beamer），在主题目录放 `theme.json` 并声明 `document_class`：HypoDoc 改用薄接管模板，不再加载自己的字体（除非 `manage_fonts: true`），并把封面、节页、结束页和语义块映射到主题声明的命令。`texinputs` 中的目录在构建时加入 `TEXINPUTS`，因此主题仓库无需复制。完整字段与示例见 [vsp-beamer 指南](vsp-beamer.md#l1-桥接)。
+
+接管模式下只有 `theme.json`、`theme.tex` 与 `files` 声明的文件进入资源快照。`theme.json` 字段写错（未知块名、不存在的目录、非法环境名）时构建直接失败。
 
 ## 双目标语义构件接口
 
@@ -120,9 +126,9 @@ uv run hypodoc convert Examples/external-theme/slides.md -o build/external-theme
 - 图片视口可由主题预设的 `photos` 列表给出，例如 `{"viewport":{"width":"516px","height":"240px","--crop-x":"-36px","--crop-y":"-60px"}}`。正文仍引用原图，不必另存低分辨率裁图。
 - `html_asset` 插入主题相对路径的图形，PDF 会在网页构建时转成 SVG。主题图形与 Markdown 图形均保留矢量。
 
-网页样式入口是 `web/theme.css`。页面提供 `header`（章节眉题、页标题、校徽）、`main`、`footer`（课程行、页码），固定 1920×1080、16:9。设置 `web.logo`、`web.logo_light`、`web.course` 和 `web.levels` 可提供校徽、课程行和层级条。带 `level` 的语义块会点亮本页层级；层级按钮跳到对应页。网页自身的非控件内容溢出时等比缩小，控件宿主保持内容区尺寸，不另做缩放。
+网页样式入口是 `web/theme.css`（或 `web/theme.json` 的 `styles` 列表）。每页是 `<section class="hypo-slide" data-section data-index data-total>`，内含 `.hypo-slide-header`（章节眉题、页标题、标识）、`.hypo-slide-body` 与 `.hypo-slide-footer`（短标题、页码）。画布按 `aspectratio` 固定，例如 16:9 为 1920×1080、4:3 为 1440×1080。网页设置项（`styles`、`scripts`、`widget_tag_prefix`、`exclude_globs`、`logo`、`logo_light`、`palette`）写在 `web/theme.json` 或 `components.json` 的 `web` 段，含义见[架构说明](architecture.md#外部主题与控件契约)。非控件内容溢出时等比缩小；控件页和 `data-fit="false"` 的页面不缩放。
 
-`web/widgets/NAME.js` 使用 ES module 并自行 `customElements.define('si-NAME', ...)`。模块加载成功且元素注册后才隐藏静态回退。没有控件文件时不加载模块，页面仍显示块内原内容。各控件独立于 HypoDoc 发版。
+`.web widget=NAME` 输出通用宿主 `<div class="hypo-widget" data-widget="NAME" data-…>`，内含静态回退 `.hypo-widget-fallback`。`web/widgets/NAME.js` 存在时自动以 ES module 加载。主题若设置 `widget_tag_prefix`（例如 `"si-"`），宿主内还会输出 `<si-NAME …属性… hidden>`；该元素注册后才显示并隐藏回退。运行时 `window.HypoDeck` 派发 `hypo:enter`、`hypo:leave`、`hypo:theme`，以及兼容事件 `slideenter` / `slideleave`。各控件独立于 HypoDoc 发版。
 
 TikZ 的导言入口是 `web/diagram-preamble.tex`，相对于临时编译目录里的 `theme/` 引用主题文件。HypoDoc 添加 `standalone` 文档类和 `document` 环境，再把每张图编译为 SVG；主题导言不写这两层包装。图形构建需要 XeLaTeX 与 `pdftocairo`。
 

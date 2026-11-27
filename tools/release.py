@@ -48,6 +48,19 @@ def notes(value):
     return match[1].strip() + "\n"
 
 
+def write_guides_kit(kit):
+    """Zip README, Docs and the self-contained Skills/hypodoc directory."""
+    with zipfile.ZipFile(kit, "w", zipfile.ZIP_DEFLATED) as archive:
+        paths = [ROOT / "README.md", ROOT / "LICENSE", ROOT / "CHANGELOG.md"]
+        paths += [p for p in (ROOT / "Docs").glob("*.md") if p.name != "security.md"]
+        paths += [p for p in (ROOT / "Skills" / "hypodoc").rglob("*") if p.is_file()]
+        if (ROOT / "Skills" / "README.md").is_file():
+            paths.append(ROOT / "Skills" / "README.md")
+        for path in sorted(paths):
+            archive.write(path, path.relative_to(ROOT))
+    return kit
+
+
 def build(output=None, allow_dirty=False):
     value = version()
     sha, dirty = source_state(allow_dirty)
@@ -59,15 +72,7 @@ def build(output=None, allow_dirty=False):
     for name in (f"hypodoc-{value}-py3-none-any.whl", f"hypodoc-{value}.tar.gz"):
         if not (output / name).is_file():
             raise ValueError(f"Missing distribution: {name}")
-    kit = output / f"hypodoc-guides-skills-{value}.zip"
-    with zipfile.ZipFile(kit, "w", zipfile.ZIP_DEFLATED) as archive:
-        paths = [ROOT / "README.md", ROOT / "LICENSE", ROOT / "CHANGELOG.md"]
-        paths += [p for p in (ROOT / "Docs").glob("*.md") if p.name != "security.md"]
-        paths += [p for p in (ROOT / "Skills" / "hypodoc").rglob("*") if p.is_file()]
-        if (ROOT / "Skills" / "README.md").is_file():
-            paths.append(ROOT / "Skills" / "README.md")
-        for path in sorted(paths):
-            archive.write(path, path.relative_to(ROOT))
+    write_guides_kit(output / f"hypodoc-guides-skills-{value}.zip")
     (output / "RELEASE_NOTES.md").write_text(notes(value))
     files = []
     for path in sorted(output.iterdir()):

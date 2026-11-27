@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | `title` `subtitle` `author` `date` | 文本 | 标题区；`author` 可写列表 |
 | `profile` `layout` | 由模板写好，保留即可 | `book` 长文 / `article` 短文 / `beamer` 幻灯片；layout 为 `cheatsheet` `handout` `sheet` |
-| `theme` | 内置 ID；beamer 也可用外部主题目录路径，见 [themes.md](themes.md#外部幻灯片主题) | 必须与模板匹配；以 `./`、`../`、`/` 开头或含 `/`、`\` 的值按路径处理，相对源 `.md` 所在目录解析；目录必须有 `theme.tex` |
+| `theme` | 内置 ID；beamer 也可用外部主题目录路径，见 [themes.md](themes.md#外部幻灯片主题) | 必须与模板匹配；以 `./`、`../`、`/` 开头或含 `/`、`\` 的值按路径处理，相对源 `.md` 所在目录解析；目录必须有 `theme.tex` 或 `theme.json` |
 | `answer_mode` | `student`（默认）/ `review` / `teacher` | `student` 删除 answer、solution；另两种都显示 |
 | `number_headings` | `true` / `false` | 标题自动编号开关 |
 | `abstract` `course` `organization` | 文本 | 文档摘要、课程标签、机构 |
@@ -19,7 +19,8 @@
 | `mainfont` `cjkfont` `mathfont` `monofont` | 已安装的字体名 | 文档字体覆盖，一般不写 |
 | `orientation` | `portrait` / `landscape` | 仅 sheet |
 | `title_page` `section_dividers` `subsection_dividers` | `true` / `false` | 幻灯片封面页、H1/H2 分隔页 |
-| `aspectratio` `institute` | `"169"` `"43"`；文本 | 幻灯片比例（带引号）、署名单位 |
+| `aspectratio` `institute` `closing` | `"169"` `"43"`；文本；文本 | 幻灯片比例（带引号）、署名单位、结束页文字 |
+| `lang` | `zh` / `en` | 默认标签语言（图、表、题、块名）；省略时按正文是否含中文判断 |
 | `school_cover` | `standard` / `diagonal` | 仅 `theme: school` |
 | `font_preset` | `preferred` / `portable` | 幻灯片字体；`portable` 只用开放字体 |
 
@@ -145,12 +146,11 @@ $10^{-5}$
 ### 同一份源文件输出网页
 
 ```sh
-hypodoc build slides.md --format html --output build/web/
-python3 -m http.server --directory build/web/ 8000
-# 浏览器打开 http://127.0.0.1:8000/
+hypodoc build slides.md --format html          # 输出 slides-web/index.html
+hypodoc preview slides-web --open              # 本地 HTTP 预览
 ```
 
-网页使用随 HypoDoc 分发的 Reveal.js 5.2.1（MIT），不加载 CDN。`###` 对应一页，`#` 提供章节眉题；封面由 `title_page` 控制。输出目录包含运行时、主题、原分辨率图片和构建时转成 SVG 的 PDF/TikZ 图，可整体复制到静态网站。交互控件是 ES module，本地预览需用 HTTP 服务；直接打开 `index.html` 可看静态回退内容。
+网页使用随包的 Reveal.js 与 KaTeX，不加载 CDN。`###` 对应一页（`<section class="hypo-slide">`），`#` 提供章节眉题与章节页；封面由 `title_page` 控制，`aspectratio` 决定画布。答案模式、编号与引用与 PDF 一致。映射细节见 [html-mapping.md](html-mapping.md)。
 
 #### 外部主题的语义构件
 
@@ -171,19 +171,15 @@ ICARUS: our NeRF accelerator
 ::: description
 ACM TOG (SIGGRAPH Asia) 2022
 :::
-
-::: note
-NeRF makes views of a 3D scene. An accelerator makes a task faster.
-:::
 ::::
 ````
 
-`layout` 选主题里的版面形状，例如 `two-up-with-note`、`photo-fact-right`、`three-up-with-statistics`。可复用图片宽高；不要在正文写字号、颜色、换行或间距指令。主题可以注册 `.photo`、`.crop`、`.card`、`.figure`、`.image-card`、`.level`、`.ladder` 等短类名；这些名称和预设属于该主题，HypoDoc 不内置课程构件。主题作者接口见 [主题、封面与字体](../../../Docs/themes-and-fonts.md#双目标语义构件接口)。
+`layout` 选主题里的版面形状。不要在正文写字号、颜色、换行或间距指令。这些名称和预设属于该主题，HypoDoc 不内置课程构件；主题作者接口见 [themes.md](themes.md#外部主题作者速查)。
 
 #### 网页交互与按目标显隐
 
 ```markdown
-::: {.web widget=abstraction step=3 levelbar=0}
+::: {.web widget=abstraction step=3}
 这里放同一页的静态图和说明，PDF 照常排版。
 :::
 
@@ -196,11 +192,9 @@ NeRF makes views of a 3D scene. An accelerator makes a task faster.
 :::
 ```
 
-PDF 去掉 `.web` 的外壳，保留内部内容。网页输出 `<si-abstraction step="3" levelbar="0">`，加载主题 `web/widgets/abstraction.js`；该模块自行注册 custom element。控件文件或注册缺失时仍显示块内内容。除 `widget` 外的属性原样传递；属性值指向现存本地文件时，构建会把文件复制到网页中相同的相对路径。
+PDF 去掉 `.web` 的外壳，保留内部内容。网页输出通用宿主 `<div class="hypo-widget" data-widget="abstraction" data-step="3">`，块内内容作为静态回退；主题有 `web/widgets/abstraction.js` 时自动加载。主题设置 `widget_tag_prefix`（例如 `"si-"`）时额外输出 `<si-abstraction step="3" hidden>`。属性值指向现存本地文件时，构建会把文件复制到网页中相同的相对路径。
 
-主题目录的 `web/widgets/` 就是注册表，HypoDoc 不包含课程控件。切页时控件收到 `slideenter` / `slideleave`；换深浅色时网页设置 `html[data-theme]` 和控件 `theme` 属性。相邻页相同 `data-id` 的普通元素由 Reveal 原生 auto-animate 过渡；custom element 内参与过渡的元素应放在 light DOM 中。
-
-TikZ 可作为语义构件的内容保留为 `latex` 代码块；网页构建用主题 `web/diagram-preamble.tex` 单独编译并嵌入 SVG。LaTeX 图形的库、宏和色板由该导言提供。
+TikZ 可写成 `tikz` 或 `latex` 代码块；网页构建把它编译为 SVG（主题可提供 `web/diagram-preamble.tex`），工具缺失时显示源码并给出警告。
 
 ## 文告与事务文书
 

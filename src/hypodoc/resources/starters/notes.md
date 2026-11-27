@@ -27,7 +27,7 @@ $$f(x+h)=f(x)+hf'(x)+\frac{h^2}{2}f''(x)+O(h^3).$$
 
 ## 用例题检查理解
 
-本模板设置了 `answer_mode: review`，所以下面的参考答案会显示；分发给学生前改成 `answer_mode: student`（或构建时加 `--answer-mode student`），答案和解析就会隐藏。
+本模板的答案模式是 `review`，所以下面的参考答案会显示。分发给学生前，把 frontmatter 的答案模式改成 `student`，或在构建命令后加上 `--answer-mode student`，答案和解析就会隐藏。
 
 :::: {.qa #difference kind="open" title="前向差分"}
 ::: {.question title="计算与解释"}

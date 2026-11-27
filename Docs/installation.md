@@ -20,6 +20,9 @@ hypodoc doctor
 | `hypodoc init` | 只需 Python CLI |
 | `hypodoc convert`（生成 TeX） | Pandoc |
 | `hypodoc build`（生成 PDF） | Pandoc、XeLaTeX、latexmk、中文 TeX 宏包与字体包 |
+| `hypodoc build foo.tex`（L3 直编） | XeLaTeX、latexmk（不需要 Pandoc） |
+| `hypodoc build --format html` | Pandoc；KaTeX 与 Reveal.js 随包提供，不需联网 |
+| `hypodoc preview` / `watch` | 只需 Python CLI |
 | 导出离线 HTML 中的 PDF/TikZ 矢量图 | Poppler：`pdftocairo`（`poppler-utils`） |
 | `hypodoc audit` / 把 PDF 渲染成图片检查 | 可选 Poppler（`pdftoppm`、`pdftotext`、`pdfinfo`）与可选 MuPDF（`mupdf-tools` 中的 `mutool`） |
 

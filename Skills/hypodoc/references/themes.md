@@ -33,24 +33,24 @@
 按用途：
 
 - `school`：上海科技大学，完整页眉页脚与导航；`school_cover: standard`（默认）或 `diagonal`。
-  ![school](../../../assets/themes/slides-school.jpg)
+  ![school](../assets/themes/slides-school.jpg)
 - `academic`：组会、论文分享，适合公式与定理较多的内容。
-  ![academic](../../../assets/themes/slides-academic.jpg)
+  ![academic](../assets/themes/slides-academic.jpg)
 - `lecture`：讲课，适合“题目—提示—答案”的节奏。
-  ![lecture](../../../assets/themes/slides-lecture.jpg)
+  ![lecture](../assets/themes/slides-lecture.jpg)
 - `pitch`：路演、评审，结论先行、大字少字。
-  ![pitch](../../../assets/themes/slides-pitch.jpg)
+  ![pitch](../assets/themes/slides-pitch.jpg)
 
 按风格：
 
 - `simple`：默认，克制细线，什么场合都不出错。
-  ![simple](../../../assets/themes/slides-simple.jpg)
+  ![simple](../assets/themes/slides-simple.jpg)
 - `nature`：自然摄影封面，正文浅色几何。
-  ![nature](../../../assets/themes/slides-nature.jpg)
+  ![nature](../assets/themes/slides-nature.jpg)
 - `ink`：宣纸宋体朱印，与文档主题 `ink-paper` 配套。
-  ![ink](../../../assets/themes/slides-ink.jpg)
+  ![ink](../assets/themes/slides-ink.jpg)
 - `dark`：深色背景，适合技术分享和暗场投影。
-  ![dark](../../../assets/themes/slides-dark.jpg)
+  ![dark](../assets/themes/slides-dark.jpg)
 
 拿不准就用 `simple`；给上科大场合用 `school`。
 
@@ -63,11 +63,20 @@ profile: beamer
 theme: ../../主题/si100b-circuit
 ```
 
-以 `./`、`../`、`/` 开头或含 `/`、`\` 的值视为外部主题路径。相对路径按源 Markdown 所在目录解析，支持中文和空格；目录必须有普通文件 `theme.tex`。`hypodoc build lecture.md --theme ../../主题/si100b-circuit` 和 `convert --theme` 使用同一规则，并覆盖 frontmatter。`hypodoc themes` 只列内置主题；外部主题无需登记。
+以 `./`、`../`、`/` 开头或含 `/`、`\` 的值视为外部主题路径，相对源 Markdown 所在目录解析，支持中文和空格。`hypodoc build lecture.md --theme DIR` 和 `convert --theme` 使用同一规则并覆盖 frontmatter。`hypodoc themes` 只列内置主题；外部主题无需登记。
 
-主题可带图片、PDF 和子 `.tex`。主题中用 `\includegraphics{\HypoThemeDir/assets/logo.pdf}`、`\input{\HypoThemeDir/parts/header.tex}` 引用自身素材。HypoDoc 只读复制源目录，不接受软链接或特殊文件。`convert` 将主题和共享层导出到 TeX 旁的 `hypodoc-resources-<内容摘要>/`；移动 TeX 时一同移动资源目录，并在 TeX 所在目录编译。
+## 外部主题作者速查
 
-外部主题与内置主题共享字体、语义块、颜色和页面钩子；无需重写全部接口。完整的[主题作者接口](../../../Docs/themes-and-fonts.md#beamer-主题作者接口)说明了加载顺序、字体角色、颜色、封面与章节页、Beamer 页眉页脚和语义块样式。可从[最小示例](../../../Examples/external-theme/slides.md)及其 [theme.tex](../../../Examples/external-theme/主题/minimal/theme.tex) 起步。
+外部主题目录里可以有：
+
+| 文件 | 作用 |
+| --- | --- |
+| `theme.tex` | 在 HypoDoc 幻灯片底座上覆盖颜色、字体角色、Beamer 模板、语义块样式；素材用 `\HypoThemeDir/...` 引用 |
+| `theme.json` | 接管模式：`document_class`、`texinputs`、`preamble`、`title_command`、`section_command`、`closing_command`、`block_mapping` 等，主题自带文档类与字体（例如 vsp-beamer），见 [latex-and-vsp.md](latex-and-vsp.md) |
+| `components.json` | 注册主题自己的语义构件（PDF 与网页模板） |
+| `web/theme.json`、`web/theme.css`、`web/widgets/NAME.js` | 网页样式、脚本、标识、控件与 `widget_tag_prefix`，见 [html-mapping.md](html-mapping.md) |
+
+HypoDoc 只读复制主题目录，不接受软链接。`convert` 把主题和共享层导出到 TeX 旁的 `hypodoc-resources-<摘要>/`；移动 TeX 时一同移动。
 
 ## 封面
 
