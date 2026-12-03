@@ -126,7 +126,7 @@ uv run hypodoc convert Examples/external-theme/slides.md -o build/external-theme
 - 图片视口可由主题预设的 `photos` 列表给出，例如 `{"viewport":{"width":"516px","height":"240px","--crop-x":"-36px","--crop-y":"-60px"}}`。正文仍引用原图，不必另存低分辨率裁图。
 - `html_asset` 插入主题相对路径的图形，PDF 会在网页构建时转成 SVG。主题图形与 Markdown 图形均保留矢量。
 
-网页样式入口是 `web/theme.css`（或 `web/theme.json` 的 `styles` 列表）。每页是 `<section class="hypo-slide" data-section data-index data-total>`，内含 `.hypo-slide-header`（章节眉题、页标题、标识）、`.hypo-slide-body` 与 `.hypo-slide-footer`（短标题、页码）。画布按 `aspectratio` 固定，例如 16:9 为 1920×1080、4:3 为 1440×1080。网页设置项（`styles`、`scripts`、`widget_tag_prefix`、`exclude_globs`、`logo`、`logo_light`、`palette`）写在 `web/theme.json` 或 `components.json` 的 `web` 段，含义见[架构说明](architecture.md#外部主题与控件契约)。非控件内容溢出时等比缩小；控件页和 `data-fit="false"` 的页面不缩放。
+网页样式入口是 `web/theme.css`（或 `web/theme.json` 的 `styles` 列表）。每页是 `<section class="hypo-slide" data-section data-index data-total>`，内含 `.hypo-slide-header`（章节眉题、页标题、标识）、`.hypo-slide-body` 与 `.hypo-slide-footer`（短标题、页码）。画布按 `aspectratio` 固定，例如 16:9 为 1920×1080、4:3 为 1440×1080。网页设置项（`styles`、`scripts`、`widget_tag_prefix`、`exclude_globs`、`logo`、`logo_light`、`palette`、`incremental`）写在 `web/theme.json` 或 `components.json` 的 `web` 段，含义见[架构说明](architecture.md#外部主题与控件契约)。非控件内容溢出时等比缩小；控件页和 `data-fit="false"` 的页面不缩放。
 
 `.web widget=NAME` 输出通用宿主 `<div class="hypo-widget" data-widget="NAME" data-…>`，内含静态回退 `.hypo-widget-fallback`。`web/widgets/NAME.js` 存在时自动以 ES module 加载。主题若设置 `widget_tag_prefix`（例如 `"si-"`），宿主内还会输出 `<si-NAME …属性… hidden>`；该元素注册后才显示并隐藏回退。运行时 `window.HypoDeck` 派发 `hypo:enter`、`hypo:leave`、`hypo:theme`，以及兼容事件 `slideenter` / `slideleave`。各控件独立于 HypoDoc 发版。
 

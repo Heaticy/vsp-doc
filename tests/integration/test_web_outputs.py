@@ -161,6 +161,43 @@ def test_external_theme_scripts_logo_and_si_prefix(runner, cli_app, tmp_path):
     assert "level-bar" not in html
 
 
+INCREMENTAL = ("### Steps\n\n::: incremental\n- STEP-A\n- STEP-B\n\n::: nonincremental\n- AT-ONCE\n:::\n:::\n\n"
+               "- PLAIN\n")
+
+
+def _incremental_deck(runner, cli_app, tmp_path, frontmatter, theme_web=None):
+    theme = tmp_path / "course"
+    (theme / "web").mkdir(parents=True)
+    (theme / "theme.tex").write_text("% bridge")
+    (theme / "web/theme.json").write_text(json.dumps(theme_web or {}))
+    source = tmp_path / "deck.md"
+    source.write_text("---\nprofile: beamer\ntheme: ./course\n" + frontmatter + "---\n\n" + INCREMENTAL, encoding="utf-8")
+    out = tmp_path / "out"
+    result = runner.invoke(cli_app, ["build", str(source), "--format", "html", "-o", str(out)])
+    return result, (out / "index.html").read_text() if result.exit_code == 0 else ""
+
+
+@pytest.mark.parametrize("frontmatter,theme_web,fragments", [
+    ("", None, False),
+    ("web:\n  incremental: true\n", None, True),
+    ("", {"incremental": True}, True),
+    ("web:\n  incremental: false\n", {"incremental": True}, False),
+])
+def test_incremental_lists_become_fragments_only_when_enabled(runner, cli_app, tmp_path, frontmatter, theme_web,
+                                                              fragments):
+    result, html = _incremental_deck(runner, cli_app, tmp_path, frontmatter, theme_web)
+    assert result.exit_code == 0, result.output
+    stepped = re.findall(r'<li class="fragment">(\w+-?\w*)', html)
+    assert stepped == (["STEP-A", "STEP-B"] if fragments else [])
+    assert "<li>AT-ONCE" in html and "<li>PLAIN" in html
+
+
+def test_incremental_setting_must_be_boolean(runner, cli_app, tmp_path):
+    result, _ = _incremental_deck(runner, cli_app, tmp_path, "web:\n  incremental: yes please\n")
+    assert result.exit_code != 0
+    assert "web.incremental" in result.output
+
+
 COLUMN_SOLUTION = ("::: cols\n::: col\nVISIBLE-COLUMN\n:::\n::: {.col .solution .web-only}\nSOLUTION-COLUMN\n:::\n:::\n")
 
 

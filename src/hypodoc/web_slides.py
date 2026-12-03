@@ -38,7 +38,8 @@ class WebBuildResult:
     diagnostics: tuple[BuildDiagnostic, ...] = field(default=())
 
 
-WEB_SETTINGS = ("widget_tag_prefix", "styles", "scripts", "exclude_globs", "logo", "logo_light", "palette")
+WEB_SETTINGS = ("widget_tag_prefix", "styles", "scripts", "exclude_globs", "logo", "logo_light", "palette",
+                "incremental")
 _STRING_SETTINGS = ("widget_tag_prefix", "logo", "logo_light", "palette")
 _LIST_SETTINGS = ("styles", "scripts", "exclude_globs")
 MANIFEST = ".hypodoc-web-manifests.json"
@@ -84,12 +85,28 @@ def web_settings(theme: str | Path, config: dict) -> dict:
                 raise WebSlidesError(f"Theme web setting '{key}' entry must be a path inside web/: {item}")
     if "scripts_module" in settings and not isinstance(settings["scripts_module"], bool):
         raise WebSlidesError("Theme web setting 'scripts_module' must be a boolean.")
+    if "incremental" in settings and not isinstance(settings["incremental"], bool):
+        raise WebSlidesError("Theme web setting 'incremental' must be a boolean.")
     if "levels" in settings and not isinstance(settings["levels"], (list, dict)):
         raise WebSlidesError("Theme web setting 'levels' must be a list or an object.")
     prefix = settings.get("widget_tag_prefix", "")
     if prefix and not prefix.replace("-", "").isalnum():
         raise WebSlidesError(f"Invalid widget_tag_prefix: {prefix!r}")
     return settings
+
+
+def _incremental(metadata: dict, settings: dict) -> bool:
+    """Whether ::: incremental lists step in as fragments: frontmatter ``web.incremental``, else the theme's."""
+    web = metadata.get("web")
+    if web is None:
+        return settings.get("incremental", False)
+    if not isinstance(web, dict):
+        raise WebSlidesError("Frontmatter 'web' must be a mapping.")
+    if "incremental" not in web:
+        return settings.get("incremental", False)
+    if not isinstance(web["incremental"], bool):
+        raise WebSlidesError("Frontmatter 'web.incremental' must be true or false.")
+    return web["incremental"]
 
 
 def _copy_theme_web(theme: Path, destination: Path, exclude: list[str]) -> None:
@@ -392,6 +409,7 @@ def build_html(
     config = components.load_theme(selected)
     settings = web_settings(selected, config)
     metadata = load_frontmatter(source)
+    settings["incremental"] = _incremental(metadata, settings)
     lang = convert.document_language(source)
 
     if opts.answer_mode == "student":
@@ -414,7 +432,8 @@ def _render_deck(source, directory, index, opts, selected, config, settings, met
 
     context = RenderContext(source=source, target=directory, lang=lang, answer_mode=opts.answer_mode,
                             allow_placeholders=allow_placeholders, theme_dir=theme_dir, theme_config=config,
-                            widget_prefix=str(settings.get("widget_tag_prefix", "") or ""))
+                            widget_prefix=str(settings.get("widget_tag_prefix", "") or ""),
+                            incremental=settings["incremental"])
     renderer = HtmlRenderer(context)
     try:
         document = components.pandoc_json(normalized)

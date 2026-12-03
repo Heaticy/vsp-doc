@@ -32,7 +32,9 @@
 
 ## 主题与控件
 
-外部主题在 `web/theme.json`（或 `components.json` 的 `web` 段）中可选设置：`styles`、`scripts`、`widget_tag_prefix`（如 `"si-"`）、`exclude_globs`、`logo`、`logo_light`、`palette`。
+外部主题在 `web/theme.json`（或 `components.json` 的 `web` 段）中可选设置：`styles`、`scripts`、`widget_tag_prefix`（如 `"si-"`）、`exclude_globs`、`logo`、`logo_light`、`palette`、`incremental`。
+
+`incremental: true`（主题设置，或文档 frontmatter 的 `web: {incremental: true}`，后者优先）让 `::: incremental` 里的列表项输出为 `<li class="fragment">`，翻页键逐条显示；`::: nonincremental` 里的列表照常一次显示。默认关闭，两个块都只输出普通 `<div>`。PDF 不受影响。
 
 `::: {.web widget=NAME k=v}` 输出 `<div class="hypo-widget" data-widget="NAME" data-k="v">`，块内容在 `.hypo-widget-fallback` 中作为静态回退；`web/widgets/NAME.js` 存在时自动加载。设置了 `widget_tag_prefix` 时额外输出 `<PREFIX-NAME k="v" hidden>`，注册后才显示。
 

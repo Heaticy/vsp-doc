@@ -70,6 +70,7 @@ L1 与 L2 共用语义核；L3 跳过 Pandoc，只复用构建隔离、TEXINPUTS
 | `exclude_globs` | 不复制到网页的主题文件 |
 | `logo` / `logo_light` | 深色 / 浅色配色下的标识 |
 | `palette` | 初始配色 `light` / `dark` |
+| `incremental` | `true` 时 `::: incremental` 里的列表项在网页中逐条出现（Reveal fragment，`::: nonincremental` 里的除外）；默认 `false`。文档 frontmatter 的 `web: {incremental: …}` 优先于主题 |
 
 控件宿主是 `<div class="hypo-widget" data-widget="NAME" data-…>`，内部 `.hypo-widget-fallback` 保留静态内容；`web/widgets/NAME.js` 存在时自动加载。运行时 `window.HypoDeck` 提供 `reveal`、`theme`、`setTheme()`、`widgets()`、`emit()`、`fit()`，并在宿主与自定义元素上派发 `hypo:enter` / `hypo:leave` / `hypo:theme`（同时派发兼容事件 `slideenter` / `slideleave`）。`data-fit="false"` 的页面不做自动缩放。
 

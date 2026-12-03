@@ -33,3 +33,11 @@
 .photo-viewport img { position: absolute; left: var(--crop-x, 0); top: var(--crop-y, 0); max-width: none; max-height: none; }
 .hypo-motion video, .hypo-motion img { width: 100%; height: 100%; object-fit: cover; }
 .reveal .controls, .reveal .progress { color: var(--hypo-accent); }
+/* Slide changes. Reveal hides every slide but the current one (`hidden`, above), so sections swap in place and
+   the frame they all share (header band, logo, footer) never moves or fades. The body and the slide heading fade
+   in instead; fragments step in as usual. Not in print/PDF export, and not for readers who ask for less motion. */
+@keyframes hypo-slide-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.reveal-print) .reveal .slides > section.present > .hypo-slide-body,
+  html:not(.reveal-print) .reveal .slides > section.present > .hypo-slide-header > .hypo-slide-heading {
+    animation: hypo-slide-in .45s ease-out both; } }

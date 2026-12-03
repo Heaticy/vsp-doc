@@ -89,6 +89,9 @@ class RenderContext:
     theme_dir: Path | None = None
     theme_config: dict = field(default_factory=dict)
     widget_prefix: str = ""
+    # Browser decks only: list items inside ::: incremental become Reveal fragments (theme or
+    # frontmatter `web.incremental`); off by default so existing decks render unchanged.
+    incremental: bool = False
     diagnostics: list[BuildDiagnostic] = field(default_factory=list)
 
     def warn(self, code: str, message: str) -> None:
@@ -133,6 +136,7 @@ class HtmlRenderer:
         self.photo_styles: list[dict] = []
         self.photo_index = 0
         self._table_numbers: dict[int, int] = {}
+        self._incremental = False
 
     # ---- numbering and references -------------------------------------
     def hidden(self, classes: list[str]) -> bool:
@@ -409,15 +413,15 @@ class HtmlRenderer:
                 tasks = all(_task_state(item) is not None for item in c)
                 if tasks:
                     out.append('<ul class="hypo-tasks">' + "".join(
-                        '<li><input type="checkbox" disabled' + (" checked" if _task_state(item) else "") + "> "
+                        self._li() + '<input type="checkbox" disabled' + (" checked" if _task_state(item) else "") + "> "
                         + self.blocks(_strip_task(item)) + "</li>" for item in c) + "</ul>")
                 else:
-                    out.append("<ul>" + "".join("<li>" + self.blocks(item) + "</li>" for item in c) + "</ul>")
+                    out.append("<ul>" + "".join(self._li() + self.blocks(item) + "</li>" for item in c) + "</ul>")
             elif t == "OrderedList":
                 start, style, _ = c[0]
                 kind = {"UpperAlpha": "A", "LowerAlpha": "a", "UpperRoman": "I", "LowerRoman": "i"}.get(style["t"], "")
                 attrs = (f' start="{start}"' if start != 1 else "") + (f' type="{kind}"' if kind else "")
-                out.append(f"<ol{attrs}>" + "".join("<li>" + self.blocks(item) + "</li>" for item in c[1]) + "</ol>")
+                out.append(f"<ol{attrs}>" + "".join(self._li() + self.blocks(item) + "</li>" for item in c[1]) + "</ol>")
             elif t == "DefinitionList":
                 out.append("<dl>" + "".join("<dt>" + self.inlines(term) + "</dt>" + "".join(
                     "<dd>" + self.blocks(d) + "</dd>" for d in defs) for term, defs in c) + "</dl>")
@@ -452,6 +456,10 @@ class HtmlRenderer:
                 out.append("<figure" + self.html_attrs(attr) + ">" + self.blocks(content)
                            + "<figcaption>" + self.blocks(caption[1]) + "</figcaption></figure>")
         return "\n".join(part for part in out if part)
+
+    def _li(self) -> str:
+        """List item opener: a Reveal fragment inside an enabled ::: incremental block."""
+        return '<li class="fragment">' if self._incremental else "<li>"
 
     # ---- tables -------------------------------------------------------------
     def table(self, node: dict, caption: str = "", identifier: str = "", extra_classes=()) -> str:
@@ -558,7 +566,12 @@ class HtmlRenderer:
         if name in {"incremental", "nonincremental", "notes", "web"}:
             if name == "notes":
                 return '<aside class="notes">' + self.blocks(children) + "</aside>"
-            return "<div" + self.html_attrs(node["c"][0]) + ">" + self.blocks(children) + "</div>"
+            if name == "web" or not self.ctx.incremental:
+                return "<div" + self.html_attrs(node["c"][0]) + ">" + self.blocks(children) + "</div>"
+            outer, self._incremental = self._incremental, name == "incremental"
+            inner = self.blocks(children)
+            self._incremental = outer
+            return "<div" + self.html_attrs(node["c"][0]) + ">" + inner + "</div>"
         if classes and name not in _REGISTRY:
             self.ctx.warn("IGNORED_DIRECTIVE", f"Unknown block '.{classes[0]}' was unwrapped; its content is kept.")
             return self.blocks(children)

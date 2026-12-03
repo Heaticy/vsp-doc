@@ -7,6 +7,7 @@
 - **L2 纯净 HTML**：新的 `html_render.py` 把 Pandoc AST 映射到干净的语义 DOM（`.hypo-slide`、`.hypo-block`、`.hypo-qa`、`.hypo-table`、`.hypo-figure`、`.hypo-cols`、`.hypo-grid`），离线 KaTeX 渲染公式，内置明暗两套配色与 `◐` 切换。不再硬编码 `<si-*>`、层级条、英文 `lang` 或课程校徽。
 - 文档（article / book / handout / sheet / notes / review）可 `--format html` 输出单文件 HTML（内联 CSS、KaTeX 字体与图片），手机 480px 可读；`answer_mode` 在网页中同样生效。
 - 幻灯片网页的主题设置移到 `web/theme.json`（或 `components.json` 的 `web` 段）：`styles`、`scripts`、`widget_tag_prefix`、`exclude_globs`、`logo`、`logo_light`、`palette`。**迁移**：依赖 `<si-NAME>` 的课程主题需加 `"widget_tag_prefix": "si-"`。运行时 `window.HypoDeck` 派发 `hypo:enter` / `hypo:leave` / `hypo:theme`，并保留 `slideenter` / `slideleave`。
+- 网页设置新增 `incremental`（主题 `web` 段，或文档 frontmatter 的 `web: {incremental: true}`，后者优先）：开启后 `::: incremental` 里的列表项逐条出现（Reveal fragment），`::: nonincremental` 照常；默认关闭，已有网页输出不变。
 - 新命令 `hypodoc preview`（本地 HTTP 预览）与 `hypodoc watch`（文件与素材变动自动重建）。
 - **L3**：`hypodoc build foo.tex [--tex-root DIR] [--keep-temp DIR]` 跳过 Pandoc 直接编译手写 TeX；新增 `hypodoc-base.sty`。
 - **theme.json 接管模式**：外部主题可声明 `document_class`、`manage_fonts`、`texinputs`、`preamble`、页面命令与 `block_mapping`，用 HypoDoc Markdown 输出 vsp-beamer 等主题的 PDF。见 [vsp-beamer 指南](Docs/vsp-beamer.md)。
