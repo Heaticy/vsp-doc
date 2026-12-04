@@ -52,6 +52,10 @@ make list   # 注释 ≥ ✓
 \\item 第三行
 \\end{{itemize}}
 ```
+
+### 间隔点
+
+- SI100B · EE 与 x·x xx，代码 `x·x` `xx`
 """
 
 
@@ -69,6 +73,13 @@ def page_words(pdf):
     tree = ET.fromstring(subprocess.check_output(["pdftotext", "-bbox", str(pdf), "-"], text=True))
     pages = [n for n in tree.iter() if n.tag.endswith("}page")]
     return [[(w.text, float(w.get("yMax"))) for w in page.iter() if w.tag.endswith("}word")] for page in pages]
+
+
+def page_boxes(pdf):
+    tree = ET.fromstring(subprocess.check_output(["pdftotext", "-bbox", str(pdf), "-"], text=True))
+    pages = [n for n in tree.iter() if n.tag.endswith("}page")]
+    return [[(w.text, float(w.get("xMax")) - float(w.get("xMin"))) for w in page.iter() if w.tag.endswith("}word")]
+            for page in pages]
 
 
 def background(pdf, page):
@@ -91,6 +102,20 @@ def test_tech_uses_only_its_three_faces_and_keeps_code_spacing(runner, cli_app, 
     # xeCJK used to drop the space after a Chinese character in inline code.
     assert "中 x" in text
     assert "ALU_sel[0]" in text and "a%b{c}#d" in text
+
+
+def test_middle_dot_is_latin_modern_in_text_and_code(runner, cli_app, tmp_path):
+    # "SI100B · EE", "01 · Overview": U+00B7 is Latin Modern's dot with its spaces kept, as in the
+    # browser deck. xeCJK used to set it as the full-width katakana dot U+30FB and eat the space after.
+    pdf = build(runner, cli_app, tmp_path)
+    text = re.sub(r"[ \t]+", " ", extract_text(pdf))
+    assert "・" not in text
+    assert "SI100B · EE" in text
+    widths = {}
+    for word, width in (w for page in page_boxes(pdf) for w in page):
+        widths.setdefault(word, []).append(width)
+    # Code: Latin Modern Mono, one column per character (the body's "x·x" comes first).
+    assert widths["x·x"][-1] == pytest.approx(1.5 * widths["xx"][-1], abs=0.05)
 
 
 def test_pandoc_nested_list_spaced_like_tech_source(runner, cli_app, tmp_path):

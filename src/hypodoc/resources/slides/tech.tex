@@ -142,12 +142,16 @@
 \DeclareRobustCommand{\Hypo@techballotx}{\mbox{\tikz[baseline=0pt,x=1em,y=1em,line cap=round,line width=0.085em]
   {\useasboundingbox (0,-0.08) rectangle (0.84,0.76);
    \draw[color=.] (0.17,0.02) -- (0.67,0.62) (0.17,0.62) -- (0.67,0.02);}}}
-% Code keeps one face: in \ttfamily text (inline code, listings) the middle
-% dot, quotes, dashes and ellipsis are Latin Modern Mono's, not xeCJK's
-% full-width CJK punctuation, so columns line up and quotes do not gain a
-% wide gap; Chinese and full-width punctuation stay Noto Sans CJK SC.
+% The middle dot that separates items ("SI100B · EE", "01 · Overview") is
+% Latin Modern's narrow dot in text and code, as in the browser deck, not
+% xeCJK's full-width CJK punctuation.
+\xeCJKDeclareCharClass{Default}{"00B7}
+% Code keeps one face: in \ttfamily text (inline code, listings) quotes,
+% dashes and ellipsis are Latin Modern Mono's, not xeCJK's full-width CJK
+% punctuation, so columns line up and quotes do not gain a wide gap; Chinese
+% and full-width punctuation stay Noto Sans CJK SC.
 \newcommand{\Hypo@techcodepunct}{%
-  \@for\Hypo@c:={"B7,"2013,"2014,"2018,"2019,"201C,"201D,"2026}\do{\XeTeXcharclass\Hypo@c=\z@}}
+  \@for\Hypo@c:={"2013,"2014,"2018,"2019,"201C,"201D,"2026}\do{\XeTeXcharclass\Hypo@c=\z@}}
 \AddToHook{ttfamily}{\Hypo@techcodepunct}
 
 % ---- Colours ---------------------------------------------------------------
