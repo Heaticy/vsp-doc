@@ -1,0 +1,47 @@
+% TikZ diagrams of a tech browser deck: the faces and colours of the PDF.
+% HypoDoc compiles each diagram once per palette with \HypoPalette set to
+% dark or light; the deck swaps the pictures with the palette.
+\providecommand{\HypoPalette}{dark}
+\usepackage{fontspec}
+\setmainfont{lmsans10}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,
+  ItalicFont=*-oblique,BoldItalicFont=*-boldoblique]
+\setsansfont{lmsans10}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,
+  ItalicFont=*-oblique,BoldItalicFont=*-boldoblique]
+\setmonofont{lmmono10}[Extension=.otf,UprightFont=*-regular,BoldFont=*-regular,
+  ItalicFont=*-regular,BoldItalicFont=*-regular]
+\usepackage{xeCJK}
+\setCJKmainfont{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Bold}]
+\setCJKsansfont{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Bold}]
+\setCJKmonofont{Noto Sans CJK SC}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{amsmath,amssymb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes,fit}
+\makeatletter
+\def\Hypo@light{light}
+\ifx\HypoPalette\Hypo@light
+  \definecolor{TechBg}{HTML}{E9ECF1}\definecolor{TechBgLift}{HTML}{F1F3F6}
+  \definecolor{TechBand}{HTML}{F6F7F9}\definecolor{TechPanel}{HTML}{FFFFFF}
+  \definecolor{TechPanelTop}{HTML}{FFFFFF}\definecolor{TechPanelHi}{HTML}{E8EDF7}
+  \definecolor{TechLine}{HTML}{CBD2DE}\definecolor{TechShadow}{HTML}{1A2440}
+  \definecolor{TechInk}{HTML}{1A2030}\definecolor{TechMuted}{HTML}{545E72}
+  \definecolor{TechDim}{HTML}{8790A2}\definecolor{TechAccent}{HTML}{2353D6}
+  \definecolor{TechBlue}{HTML}{2353D6}\definecolor{TechCyan}{HTML}{1F6FE0}
+  \definecolor{TechViolet}{HTML}{6E3FDB}\definecolor{TechLilac}{HTML}{5F33C8}
+  \definecolor{TechGreen}{HTML}{0E8F64}
+\else
+  \definecolor{TechBg}{HTML}{0A0E17}\definecolor{TechBgLift}{HTML}{0F1522}
+  \definecolor{TechBand}{HTML}{111929}\definecolor{TechPanel}{HTML}{151C2B}
+  \definecolor{TechPanelTop}{HTML}{182134}\definecolor{TechPanelHi}{HTML}{1C2538}
+  \definecolor{TechLine}{HTML}{2A3550}\definecolor{TechShadow}{HTML}{000000}
+  \definecolor{TechInk}{HTML}{E8ECF4}\definecolor{TechMuted}{HTML}{98A2B6}
+  \definecolor{TechDim}{HTML}{5F6A80}\definecolor{TechAccent}{HTML}{82AAFF}
+  \definecolor{TechBlue}{HTML}{4F8CFF}\definecolor{TechCyan}{HTML}{7CC4FF}
+  \definecolor{TechViolet}{HTML}{9A6BFF}\definecolor{TechLilac}{HTML}{C3A6FF}
+  \definecolor{TechGreen}{HTML}{6EE7B7}
+\fi
+\makeatother
+\colorlet{ThemeAccent}{TechAccent}\colorlet{ThemeInk}{TechInk}
+\colorlet{ThemePaper}{TechBg}\colorlet{ThemeMuted}{TechMuted}
+% Lines and text in the page's ink, as on a tech frame.
+\tikzset{every picture/.append style={color=TechInk}}

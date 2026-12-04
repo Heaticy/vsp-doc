@@ -278,6 +278,25 @@ def audit(
         raise typer.Exit(code=1)
 
 
+@app.command("web-fonts")
+def web_fonts_command(
+    path: Annotated[Path, typer.Argument(exists=True, help="Browser deck directory or its HTML page.")],
+) -> None:
+    """Subset the web fonts of a browser deck to the characters its page now uses (writes fonts/)."""
+    from hypodoc import web_fonts
+
+    index = path / "index.html" if path.is_dir() else path
+    try:
+        missing = web_fonts.subset_fonts(index)
+    except (web_fonts.WebFontsError, OSError) as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo(f"Generated {index.parent / web_fonts.STYLESHEET}")
+    if missing:
+        typer.echo("WARNING MISSING_GLYPH: No web font has these characters: "
+                   + " ".join(chr(point) for point in sorted(missing)), err=True)
+
+
 @app.command("preview")
 def preview(
     path: Annotated[Path, typer.Argument(exists=True, help="HTML file or output directory to serve.")],

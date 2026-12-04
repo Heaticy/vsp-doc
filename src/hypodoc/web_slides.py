@@ -6,6 +6,23 @@ The deck DOM is clean and generic: ``<section class="hypo-slide">`` frames,
 external theme (``web/theme.json`` or the ``web`` section of
 ``components.json``): extra styles and scripts, logos and an optional custom
 element prefix such as ``"si-"``.
+
+A built-in slide theme may ship a web pack (``resources/web/themes/<id>/``,
+``theme.json`` plus its files); an external theme whose ``theme.json`` names
+it as ``base`` gets the pack too, with its own web settings and files layered
+on top. Pack switches (all off unless a theme sets them):
+
+``cover: "speaker"``      cover speaker block: label, name, detail, email, date
+``speaker_label``         the label row (default ``"Speaker"``; ``""`` drops it)
+``footer: "subtitle"``    footer "short title | short subtitle ... page"
+``dividers: "tech"``      numbered section pages, subsection pages with their
+                          section, closing page with the logo and ``closing_title``
+``px_per_mm``             CSS pixels per millimetre for sizes written in
+                          physical units and for TikZ diagrams (12 = the PDF page
+                          on a 1920 x 1080 canvas)
+``nav``                   deck navigation (vendor/deck-nav.js): ``true`` or
+                          ``{"back": "../", "back_label": ..., "motion": false}``
+``fonts: true``           subset web fonts into fonts/ (see ``hypodoc.web_fonts``)
 """
 from __future__ import annotations
 
@@ -21,7 +38,7 @@ import shutil
 import stat
 import tempfile
 
-from hypodoc import components, convert, document_options, slides, themes
+from hypodoc import components, convert, document_options, slides, themes, web_fonts
 from hypodoc.build_diagnostics import BuildDiagnostic
 from hypodoc.configuration import ConfigurationError, load_frontmatter
 from hypodoc.html_render import HtmlRenderError, HtmlRenderer, RenderContext, safe_theme_path
@@ -39,9 +56,13 @@ class WebBuildResult:
 
 
 WEB_SETTINGS = ("widget_tag_prefix", "styles", "scripts", "exclude_globs", "logo", "logo_light", "palette",
-                "incremental")
-_STRING_SETTINGS = ("widget_tag_prefix", "logo", "logo_light", "palette")
+                "incremental", "cover", "speaker_label", "footer", "dividers", "closing_title", "px_per_mm", "nav",
+                "fonts")
+_STRING_SETTINGS = ("widget_tag_prefix", "logo", "logo_light", "palette", "speaker_label", "closing_title")
 _LIST_SETTINGS = ("styles", "scripts", "exclude_globs")
+_CHOICE_SETTINGS = {"cover": ("default", "speaker"), "footer": ("default", "subtitle"), "dividers": ("default", "tech")}
+_NAV_KEYS = {"back": (str, type(None), bool), "back_label": (str,), "motion": (bool,)}
+PACKS = "resources/web/themes"
 MANIFEST = ".hypodoc-web-manifests.json"
 LEGACY_MANIFEST = ".hypodoc-web-manifest.json"
 MANIFEST_VERSION = 2
@@ -50,45 +71,84 @@ ASPECT_SIZES = {"169": (1920, 1080), "43": (1440, 1080), "1610": (1920, 1200), "
                 "149": (1680, 1080), "32": (1620, 1080)}
 
 
+def theme_pack(theme: str | Path) -> Path | None:
+    """The built-in web pack of ``theme``, or of the built-in theme an external theme names as ``base``."""
+    try:
+        family = themes.theme_base(theme) if isinstance(theme, Path) else theme
+    except themes.ThemeError as exc:
+        raise WebSlidesError(str(exc)) from exc
+    if not family:
+        return None
+    pack = Path(str(resources.files("hypodoc").joinpath(PACKS, family)))
+    return pack if (pack / "theme.json").is_file() else None
+
+
+def _web_manifest(manifest: Path) -> dict:
+    try:
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise WebSlidesError(f"Invalid {manifest}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise WebSlidesError(f"Invalid {manifest}: expected a JSON object.")
+    web = data.get("web", data)
+    if not isinstance(web, dict):
+        raise WebSlidesError(f"Invalid {manifest}: field 'web' must be an object.")
+    return web
+
+
 def web_settings(theme: str | Path, config: dict) -> dict:
-    """Merge the theme's ``web`` settings: components.json then web/theme.json."""
+    """Merge the theme's ``web`` settings: the base pack, components.json, then web/theme.json.
+
+    The pack's styles and scripts load first as ``base_styles`` / ``base_scripts``;
+    ``styles`` and ``scripts`` are the external theme's own, loaded after them.
+    """
     base = config.get("web", {})
     if base is None:
         base = {}
     if not isinstance(base, dict):
         raise WebSlidesError("components.json field 'web' must be an object.")
-    settings = dict(base)
+    settings = {}
+    pack = theme_pack(theme)
+    if pack is not None:
+        settings.update(_web_manifest(pack / "theme.json"))
+        settings["base_styles"] = settings.pop("styles", [])
+        settings["base_scripts"] = settings.pop("scripts", [])
+    settings.update(base)
     if isinstance(theme, Path):
         manifest = theme / "web" / "theme.json"
         if manifest.is_file():
-            try:
-                data = json.loads(manifest.read_text(encoding="utf-8"))
-            except json.JSONDecodeError as exc:
-                raise WebSlidesError(f"Invalid {manifest}: {exc}") from exc
-            if not isinstance(data, dict):
-                raise WebSlidesError(f"Invalid {manifest}: expected a JSON object.")
-            web = data.get("web", data)
-            if not isinstance(web, dict):
-                raise WebSlidesError(f"Invalid {manifest}: field 'web' must be an object.")
-            settings.update(web)
+            settings.update(_web_manifest(manifest))
     for key in _STRING_SETTINGS:
         if key in settings and not isinstance(settings[key], str):
             raise WebSlidesError(f"Theme web setting '{key}' must be a string, not {type(settings[key]).__name__}.")
-    for key in _LIST_SETTINGS:
+    for key in (*_LIST_SETTINGS, "base_styles", "base_scripts"):
         if key in settings and (not isinstance(settings[key], (list, tuple))
                                 or not all(isinstance(item, str) and item for item in settings[key])):
             raise WebSlidesError(f"Theme web setting '{key}' must be a list of non-empty strings.")
-    for key in ("styles", "scripts"):
+    for key in ("styles", "scripts", "base_styles", "base_scripts"):
         for item in settings.get(key, ()):
             relative = Path(item)
             if relative.is_absolute() or ".." in relative.parts or "://" in item:
                 raise WebSlidesError(f"Theme web setting '{key}' entry must be a path inside web/: {item}")
-    if "scripts_module" in settings and not isinstance(settings["scripts_module"], bool):
-        raise WebSlidesError("Theme web setting 'scripts_module' must be a boolean.")
-    if "incremental" in settings and not isinstance(settings["incremental"], bool):
-        raise WebSlidesError("Theme web setting 'incremental' must be a boolean.")
+    for key in ("scripts_module", "incremental", "fonts"):
+        if key in settings and not isinstance(settings[key], bool):
+            raise WebSlidesError(f"Theme web setting '{key}' must be a boolean.")
     if "levels" in settings and not isinstance(settings["levels"], (list, dict)):
         raise WebSlidesError("Theme web setting 'levels' must be a list or an object.")
+    for key, choices in _CHOICE_SETTINGS.items():
+        if key in settings and settings[key] not in choices:
+            raise WebSlidesError(f"Theme web setting '{key}' must be one of: {', '.join(choices)}.")
+    if "px_per_mm" in settings and (isinstance(settings["px_per_mm"], bool)
+                                    or not isinstance(settings["px_per_mm"], (int, float))
+                                    or settings["px_per_mm"] <= 0):
+        raise WebSlidesError("Theme web setting 'px_per_mm' must be a positive number.")
+    nav = settings.get("nav")
+    if nav is not None and not isinstance(nav, (bool, dict)):
+        raise WebSlidesError("Theme web setting 'nav' must be true, false or an object.")
+    if isinstance(nav, dict):
+        for key, value in nav.items():
+            if key not in _NAV_KEYS or not isinstance(value, _NAV_KEYS[key]):
+                raise WebSlidesError(f"Theme web setting 'nav.{key}' is not supported or has the wrong type.")
     prefix = settings.get("widget_tag_prefix", "")
     if prefix and not prefix.replace("-", "").isalnum():
         raise WebSlidesError(f"Invalid widget_tag_prefix: {prefix!r}")
@@ -368,15 +428,44 @@ def _publish(staging: Path, directory: Path, index_name: str) -> None:
         legacy_path.unlink()
 
 
-def copy_runtime(directory: Path, *, reveal: bool) -> None:
+def copy_runtime(directory: Path, *, reveal: bool, nav: bool = False) -> None:
     runtime = Path(str(resources.files("hypodoc").joinpath("resources/web")))
     vendor = directory / "vendor"
     vendor.mkdir(parents=True, exist_ok=True)
     shutil.copytree(runtime / "katex", vendor / "katex", dirs_exist_ok=True)
-    for name in ("hypodoc-base.css", "slides.css", "hypodeck.js"):
+    for name in ("hypodoc-base.css", "slides.css", "hypodeck.js", *(("deck-nav.css", "deck-nav.js") if nav else ())):
         shutil.copy2(runtime / name, vendor / name)
     if reveal:
         shutil.copytree(runtime / "reveal", vendor / "reveal", dirs_exist_ok=True)
+
+
+def _copy_pack(pack: Path, destination: Path) -> None:
+    """A built-in web pack's files (not its theme.json) under the deck's theme/."""
+    for path in sorted(pack.rglob("*")):
+        if path.is_file() and path.name != "theme.json":
+            target = destination / path.relative_to(pack)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, target)
+
+
+def _nav_config(settings: dict, metadata: dict) -> dict | None:
+    """Deck navigation settings for deck-nav.js, or ``None`` when the theme has none.
+
+    The back link comes from the theme (``nav.back``, default ``"../"``) unless the
+    frontmatter sets ``web.back``; ``false`` or ``""`` drops it.
+    """
+    nav = settings.get("nav")
+    if not nav:
+        return None
+    nav = dict(nav) if isinstance(nav, dict) else {}
+    web = metadata.get("web")
+    if isinstance(web, dict) and "back" in web:
+        if web["back"] is not None and not isinstance(web["back"], (str, bool)):
+            raise WebSlidesError("Frontmatter 'web.back' must be a link or false.")
+        nav["back"] = web["back"]
+    back = nav.get("back", "../")
+    return {"back": back if isinstance(back, str) and back else None, "backLabel": nav.get("back_label", ""),
+            "motion": nav.get("motion", True)}
 
 
 def build_html(
@@ -404,10 +493,16 @@ def build_html(
         selected = themes.resolve_theme(source, override=theme, document_type="beamer")
         slide_options = slides.resolve_slide_options(source)
         normalized = str(slides.normalize_slides_markdown(source))
+        family = themes.theme_base(selected) if isinstance(selected, Path) else selected
+        palettes = themes.THEME_PALETTES.get(family or "", ())
+        palette = themes.resolve_palette(source, selected) if palettes else None
     except (themes.ThemeError, slides.SlidesError) as exc:
         raise WebSlidesError(str(exc)) from exc
     config = components.load_theme(selected)
     settings = web_settings(selected, config)
+    if palette:
+        # Frontmatter `palette` (default: the theme's first) is the deck's first view, as in the PDF.
+        settings["palette"], settings["palettes"] = palette, palettes
     metadata = load_frontmatter(source)
     settings["incremental"] = _incremental(metadata, settings)
     lang = convert.document_language(source)
@@ -419,21 +514,47 @@ def build_html(
         staging = Path(staging_name)
         result = _render_deck(source, staging, staging / index.name, opts, selected, config, settings, metadata,
                               lang, normalized, slide_options, allow_placeholders)
+        if settings.get("fonts"):
+            try:
+                missing = web_fonts.subset_fonts(staging / index.name)
+            except web_fonts.WebFontsError as exc:
+                raise WebSlidesError(str(exc)) from exc
+            if missing:
+                result += (BuildDiagnostic("MISSING_GLYPH", "No web font has these characters: "
+                                           + " ".join(chr(point) for point in sorted(missing))),)
         _publish(staging, directory, index.name)
     return WebBuildResult(source, index, result)
 
 
+def _speaker(metadata: dict, author: str, label: str) -> str:
+    """Cover speaker block as on the tech title page: label and name, detail, email, date; empty rows left out."""
+    rows = []
+    if author:
+        if label:
+            rows.append(("label", label))
+        rows.append(("name", author))
+    rows += [(kind, str(metadata.get(key) or "")) for kind, key in
+             (("detail", "institute"), ("email", "email"), ("date", "date"))]
+    return ('<div class="hypo-speaker">' + "".join(
+        f'<p class="hypo-speaker-{kind}">{escape(value)}</p>' for kind, value in rows if value) + "</div>")
+
+
 def _render_deck(source, directory, index, opts, selected, config, settings, metadata, lang, normalized,
                  slide_options, allow_placeholders) -> tuple[BuildDiagnostic, ...]:
-    copy_runtime(directory, reveal=True)
+    nav = _nav_config(settings, metadata)
+    copy_runtime(directory, reveal=True, nav=nav is not None)
     theme_dir = selected if isinstance(selected, Path) else None
+    pack = theme_pack(selected)
+    if pack is not None:
+        _copy_pack(pack, directory / "theme")
     if theme_dir is not None:
         _copy_theme_web(theme_dir, directory / "theme", list(settings.get("exclude_globs", [])))
 
     context = RenderContext(source=source, target=directory, lang=lang, answer_mode=opts.answer_mode,
                             allow_placeholders=allow_placeholders, theme_dir=theme_dir, theme_config=config,
                             widget_prefix=str(settings.get("widget_tag_prefix", "") or ""),
-                            incremental=settings["incremental"])
+                            incremental=settings["incremental"], pack_dir=pack, px_per_mm=settings.get("px_per_mm"),
+                            palettes=tuple(sorted(settings.get("palettes", ()), key=lambda p: p != settings["palette"])))
     renderer = HtmlRenderer(context)
     try:
         document = components.pandoc_json(normalized)
@@ -450,7 +571,7 @@ def _render_deck(source, directory, index, opts, selected, config, settings, met
             continue
         if node["t"] == "Header" and node["c"][0] == 2:
             subsection = components.plain(node["c"][2])
-            frames.append({"divider": subsection, "level": 2})
+            frames.append({"divider": subsection, "level": 2, "section": section})
             continue
         if node["t"] == "HorizontalRule":
             continue
@@ -461,35 +582,72 @@ def _render_deck(source, directory, index, opts, selected, config, settings, met
 
     title = escape(str(metadata.get("title", "Slides")))
     subtitle = escape(str(metadata.get("subtitle", "") or ""))
+
+    def logo_url(key: str) -> str:
+        value = str(settings.get(key, "") or "")
+        if not value:
+            return ""
+        url = renderer.asset(value, theme_asset=True) if theme_dir is not None else ""
+        # With a pack, a logo may also name one of the deck's theme/ web files (the pack's or the layered theme's).
+        if not url and pack is not None:
+            relative = Path(value)
+            if not relative.is_absolute() and ".." not in relative.parts and (directory / "theme" / relative).is_file():
+                url = "theme/" + relative.as_posix()
+        return url
+
     try:
-        logo = renderer.asset(str(settings.get("logo", "")), theme_asset=True) if settings.get("logo") else ""
-        light_logo = renderer.asset(str(settings.get("logo_light", "")), theme_asset=True) if settings.get("logo_light") else ""
+        logo, light_logo = logo_url("logo"), logo_url("logo_light")
     except HtmlRenderError as exc:
         raise WebSlidesError(str(exc)) from exc
     logo_attrs = ""
     if logo or light_logo:
         logo_attrs = (' data-logo-dark="' + escape(logo or light_logo, quote=True) + '" data-logo-light="'
                       + escape(light_logo or logo, quote=True) + '"')
-    logo_html = ('<img class="hypo-slide-logo" alt="" src="' + escape(light_logo or logo, quote=True) + '"' + logo_attrs + ">"
+    # A theme drawn in several palettes starts on the deck's first palette, so its logo starts there too.
+    first_logo = (logo or light_logo) if settings.get("palettes") and settings["palette"] == "dark" else (light_logo or logo)
+    logo_html = ('<img class="hypo-slide-logo" alt="" src="' + escape(first_logo, quote=True) + '"' + logo_attrs + ">"
                  if (logo or light_logo) else "")
 
+    tech_pages = settings.get("dividers") == "tech"
     sections = []
     content_frames = [frame for frame in frames if "blocks" in frame]
     total = len(content_frames)
     if slide_options.title_page:
         author = metadata.get("author", "")
         author = ", ".join(map(str, author)) if isinstance(author, list) else str(author or "")
-        meta_line = " · ".join(escape(str(x)) for x in (metadata.get("institute"), metadata.get("date")) if x)
+        if settings.get("cover") == "speaker":
+            people = _speaker(metadata, author, settings.get("speaker_label", "Speaker"))
+        else:
+            meta_line = " · ".join(escape(str(x)) for x in (metadata.get("institute"), metadata.get("date")) if x)
+            people = (("<p>" + escape(author) + "</p>" if author else "")
+                      + ("<p><small>" + meta_line + "</small></p>" if meta_line else ""))
         sections.append('<section class="hypo-slide hypo-cover" data-kind="cover">' + logo_html + "<h1>" + title
-                        + "</h1>" + ("<h2>" + subtitle + "</h2>" if subtitle else "")
-                        + ("<p>" + escape(author) + "</p>" if author else "")
-                        + ("<p><small>" + meta_line + "</small></p>" if meta_line else "") + "</section>")
-    number = 0
+                        + "</h1>" + ("<h2>" + subtitle + "</h2>" if subtitle else "") + people + "</section>")
+    footer = escape(str(metadata.get("short_title", "") or metadata.get("title", "") or ""))
+    if settings.get("footer") == "subtitle":
+        # PDF footline: short title | short subtitle (the subtitle unless short_subtitle is given) ... page.
+        middle = escape(str(metadata.get("short_subtitle", "") or metadata.get("subtitle", "") or ""))
+        footer = ('<span class="hypo-foot-title">' + footer + "</span>" + (
+            '<span class="hypo-foot-sep" aria-hidden="true">|</span><span class="hypo-foot-mid">' + middle + "</span>"
+            if middle else ""))
+    number = section_number = 0
     try:
         for frame in frames:
             if "divider" in frame:
+                section_number += frame["level"] == 1
                 show = slide_options.section_dividers if frame["level"] == 1 else slide_options.subsection_dividers
-                if show:
+                if show and tech_pages:
+                    if frame["level"] == 1:
+                        text = (f'<p class="hypo-divider-number">{section_number:02d}</p>'
+                                + "<h2>" + escape(frame["divider"]) + "</h2>")
+                    else:
+                        text = ("<h2>" + escape(frame["divider"]) + "</h2>"
+                                + ('<p class="hypo-divider-parent">' + escape(frame["section"]) + "</p>"
+                                   if frame["section"] else ""))
+                    sections.append('<section class="hypo-slide hypo-divider" data-kind="section" data-level="'
+                                    + str(frame["level"]) + f'" data-section-index="{section_number}">'
+                                    + '<div class="hypo-divider-text">' + text + "</div></section>")
+                elif show:
                     sections.append('<section class="hypo-slide hypo-divider" data-kind="section" data-level="'
                                     + str(frame["level"]) + '"><h2>' + escape(frame["divider"]) + "</h2></section>")
                 continue
@@ -502,7 +660,6 @@ def _render_deck(source, directory, index, opts, selected, config, settings, met
                 " " + (escape(k, quote=True) if k.startswith("data-") else "data-" + escape(k, quote=True))
                 + '="' + escape(v, quote=True) + '"' for k, v in attributes.items())
             class_names = " ".join(["hypo-slide", *[c for c in classes if c not in {"fragile", "unnumbered"}]])
-            footer = escape(str(metadata.get("short_title", "") or metadata.get("title", "") or ""))
             sections.append(
                 "<section" + (' id="' + escape(identifier, quote=True) + '"' if identifier else "")
                 + ' class="' + escape(class_names, quote=True) + '" data-section="' + escape(frame["section"], quote=True)
@@ -513,7 +670,12 @@ def _render_deck(source, directory, index, opts, selected, config, settings, met
                 + '</div></div><footer class="hypo-slide-footer"><span>' + footer + '</span><span class="hypo-page">'
                 + f"{number} / {total}</span></footer></section>")
         closing = metadata.get("closing")
-        if closing:
+        if closing and tech_pages:
+            sections.append('<section class="hypo-slide hypo-divider hypo-closing" data-kind="closing">' + logo_html
+                            + '<div class="hypo-divider-text"><h2>'
+                            + escape(settings.get("closing_title", "Thank You")) + '</h2><p class="hypo-closing-note">'
+                            + escape(str(closing)) + "</p></div></section>")
+        elif closing:
             sections.append('<section class="hypo-slide hypo-divider" data-kind="closing"><h2>' + escape(str(closing)) + "</h2></section>")
     except HtmlRenderError as exc:
         raise WebSlidesError(str(exc)) from exc
@@ -522,6 +684,10 @@ def _render_deck(source, directory, index, opts, selected, config, settings, met
               '<link rel="stylesheet" href="vendor/katex/katex.min.css">',
               '<link rel="stylesheet" href="vendor/hypodoc-base.css">',
               '<link rel="stylesheet" href="vendor/slides.css">']
+    if nav is not None:
+        styles.append('<link rel="stylesheet" href="vendor/deck-nav.css">')
+    if settings.get("fonts"):
+        styles.append(f'<link rel="stylesheet" href="{web_fonts.STYLESHEET}">')
     theme_styles = list(settings.get("styles", []))
     if theme_dir is not None:
         for entry in (*theme_styles, *settings.get("scripts", [])):
@@ -531,9 +697,13 @@ def _render_deck(source, directory, index, opts, selected, config, settings, met
                 raise WebSlidesError(str(exc)) from exc
     if theme_dir is not None and not theme_styles and (directory / "theme/theme.css").is_file():
         theme_styles = ["theme.css"]
-    for style in theme_styles:
+    for style in (*settings.get("base_styles", ()), *theme_styles):
         styles.append('<link rel="stylesheet" href="theme/' + escape(str(style), quote=True) + '">')
     scripts = []
+    if nav is not None:
+        scripts.append('<script src="vendor/deck-nav.js"></script>')
+    for script in settings.get("base_scripts", ()):
+        scripts.append(f'<script src="theme/{escape(str(script), quote=True)}"></script>')
     for script in settings.get("scripts", []):
         kind = ' type="module"' if script.endswith(".mjs") or settings.get("scripts_module", True) else ""
         scripts.append(f'<script{kind} src="theme/{escape(str(script), quote=True)}"></script>')
@@ -543,6 +713,8 @@ def _render_deck(source, directory, index, opts, selected, config, settings, met
     width, height = ASPECT_SIZES.get(opts.aspectratio or "169", (1920, 1080))
     deck_config = {"width": width, "height": height, "widgetPrefix": context.widget_prefix,
                    "palette": settings.get("palette", "light")}
+    if nav is not None:
+        deck_config["nav"] = nav
     html_lang = "en" if lang == "en" else "zh-CN"
     document_html = (
         f'<!doctype html>\n<html lang="{html_lang}" data-theme="{escape(str(deck_config["palette"]), quote=True)}">'

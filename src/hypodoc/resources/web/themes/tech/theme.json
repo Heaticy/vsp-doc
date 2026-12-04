@@ -1,0 +1,15 @@
+{
+  "web": {
+    "styles": ["tech.css"],
+    "logo": "crest-dark.svg",
+    "logo_light": "crest-light.svg",
+    "cover": "speaker",
+    "speaker_label": "Speaker",
+    "footer": "subtitle",
+    "dividers": "tech",
+    "closing_title": "Thank You",
+    "px_per_mm": 12,
+    "nav": {"back": "../", "motion": false},
+    "fonts": true
+  }
+}

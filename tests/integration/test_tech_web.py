@@ -1,0 +1,93 @@
+"""Browser decks in the tech theme: theme switches, base layering, sizes and font subsets."""
+import json
+import re
+import shutil
+
+import pytest
+
+from hypodoc import web_fonts
+
+pytestmark = pytest.mark.skipif(shutil.which("pandoc") is None, reason="Pandoc is required")
+
+FRONT = ('title: "组合逻辑"\nsubtitle: "从真值表到电路"\nshort_title: "SI100B"\nshort_subtitle: "Tutorial 1"\n'
+         'author: "李超凡"\ninstitute: "SIST"\nemail: "a@b.cn"\ndate: "2026"\nprofile: beamer\n'
+         'aspectratio: "169"\nsection_dividers: true\nsubsection_dividers: true\nclosing: "有问题欢迎提问"\n')
+BODY = "# 第一章\n\n## 小节\n\n### 正文\n\n- 一项 `code`\n\n![图](dot.png){width=50mm}\n"
+
+
+def _build(runner, cli_app, tmp_path, theme="tech", extra=""):
+    (tmp_path / "dot.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    source = tmp_path / "deck.md"
+    source.write_text("---\n" + FRONT + f"theme: {theme}\n" + extra + "---\n\n" + BODY, encoding="utf-8")
+    out = tmp_path / "out"
+    result = runner.invoke(cli_app, ["build", str(source), "--format", "html", "-o", str(out)])
+    assert result.exit_code == 0, result.output
+    return out, (out / "index.html").read_text(encoding="utf-8")
+
+
+def test_tech_switches_shape_cover_footer_dividers_and_closing(runner, cli_app, tmp_path):
+    out, html = _build(runner, cli_app, tmp_path)
+    assert re.search(r'<div class="hypo-speaker"><p class="hypo-speaker-label">Speaker</p>'
+                     r'<p class="hypo-speaker-name">李超凡</p><p class="hypo-speaker-detail">SIST</p>'
+                     r'<p class="hypo-speaker-email">a@b.cn</p><p class="hypo-speaker-date">2026</p></div>', html)
+    assert ('<span class="hypo-foot-title">SI100B</span><span class="hypo-foot-sep" aria-hidden="true">|</span>'
+            '<span class="hypo-foot-mid">Tutorial 1</span>') in html
+    assert '<p class="hypo-divider-number">01</p><h2>第一章</h2>' in html
+    assert '<h2>小节</h2><p class="hypo-divider-parent">第一章</p>' in html
+    assert re.search(r'data-kind="closing">.*<h2>Thank You</h2><p class="hypo-closing-note">有问题欢迎提问</p>', html)
+    # page numbers count content frames only, as the footer and the PDF do
+    assert 'data-index="1" data-total="1"' in html and "1 / 1" in html
+    assert '<script src="vendor/deck-nav.js"></script>' in html and (out / "vendor/deck-nav.js").is_file()
+    assert json.loads(re.search(r"window.HypoDeckConfig = (\{.*?\});", html).group(1))["nav"]["back"] == "../"
+    assert (out / "theme/tech.css").is_file() and (out / "theme/crest-dark.svg").is_file()
+    assert not (out / "theme/theme.json").exists()
+    # 50 mm at 12 px/mm
+    assert 'style="width:600px"' in html or "width:600px" in html
+
+
+def test_frontmatter_back_link_overrides_theme(runner, cli_app, tmp_path):
+    _, html = _build(runner, cli_app, tmp_path, extra="web:\n  back: false\n")
+    assert json.loads(re.search(r"window.HypoDeckConfig = (\{.*?\});", html).group(1))["nav"]["back"] is None
+
+
+def test_external_theme_layers_over_tech_base(runner, cli_app, tmp_path):
+    theme = tmp_path / "course"
+    (theme / "web").mkdir(parents=True)
+    (theme / "theme.json").write_text(json.dumps({"base": "tech"}))
+    (theme / "theme.tex").write_text("% bridge")
+    (theme / "web/course.css").write_text(".x{}")
+    (theme / "web/theme.json").write_text(json.dumps({"styles": ["course.css"], "speaker_label": "",
+                                                      "nav": {"back": "/courses/"}}))
+    _, html = _build(runner, cli_app, tmp_path, theme="./course")
+    tech, course = html.index('href="theme/tech.css"'), html.index('href="theme/course.css"')
+    assert tech < course
+    assert "hypo-speaker-label" not in html and "hypo-speaker-name" in html
+    assert json.loads(re.search(r"window.HypoDeckConfig = (\{.*?\});", html).group(1))["nav"]["back"] == "/courses/"
+
+
+def test_switches_are_off_for_other_themes(runner, cli_app, tmp_path):
+    out, html = _build(runner, cli_app, tmp_path, theme="simple")
+    for marker in ("hypo-speaker", "hypo-foot-mid", "hypo-divider-number", "deck-nav", "fonts/fonts.css"):
+        assert marker not in html
+    assert not (out / "fonts").exists()
+
+
+@pytest.mark.skipif(shutil.which("kpsewhich") is None or shutil.which("fc-match") is None,
+                    reason="TeX Live and fontconfig are required")
+def test_font_subsets_cover_the_page(tmp_path):
+    try:
+        web_fonts._load("fc", "Noto Sans CJK SC:style=Regular")
+        web_fonts._load("kpse", "lmsans10-regular.otf")
+    except web_fonts.WebFontsError:
+        pytest.skip("Latin Modern or Noto Sans CJK SC is not installed")
+    (tmp_path / "app.js").write_text("label = '跳页 ✗'", encoding="utf-8")
+    index = tmp_path / "index.html"
+    index.write_text('<html><body><p>组合逻辑 ≥ ⊕ α “引号” …</p><code>x·y</code>'
+                     '<script src="app.js"></script></body></html>', encoding="utf-8")
+    assert web_fonts.subset_fonts(index) == set()
+    css = (tmp_path / "fonts/fonts.css").read_text(encoding="utf-8")
+    for stem in ("lmsans10-regular", "lmsans10-bold", "lmmono10-regular", "noto-sans-sc-regular",
+                 "noto-sans-sc-bold", "symbols"):
+        assert (tmp_path / f"fonts/{stem}.woff2").is_file() and f"{stem}.woff2" in css
+    assert "U+8DF3" in css.upper()  # 跳, from the script
+    assert all((tmp_path / "fonts" / name).is_file() for name in web_fonts.LICENSES)

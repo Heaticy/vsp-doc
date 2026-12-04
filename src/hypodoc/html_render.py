@@ -51,6 +51,10 @@ TABLE_KINDS = frozenset({"default", "comparison", "checklist", "rubric", "cheats
 _TABLE_KIND_ALIASES = {"cheatsheet/compact": "cheatsheet", "compact_table": "compact"}
 
 
+# Millimetres per unit for sizes in physical units (``px`` as the PDF filters read it: 0.75 bp).
+_MM_PER_UNIT = {"mm": 1.0, "cm": 10.0, "in": 25.4, "pt": 25.4 / 72.27, "bp": 25.4 / 72, "px": 0.75 * 25.4 / 72}
+
+
 def canonical(name: str) -> str:
     return _ALIASES.get(name, name)
 
@@ -92,6 +96,12 @@ class RenderContext:
     # Browser decks only: list items inside ::: incremental become Reveal fragments (theme or
     # frontmatter `web.incremental`); off by default so existing decks render unchanged.
     incremental: bool = False
+    # Browser decks with a built-in web pack (web_slides.theme_pack): its directory, for the diagram preamble.
+    pack_dir: Path | None = None
+    # CSS pixels per millimetre: sizes in physical units and TikZ diagrams as on the PDF page (None: legacy 3.78).
+    px_per_mm: float | None = None
+    # Palettes a diagram is drawn in (deck's first palette first); each gets its own SVG when they differ.
+    palettes: tuple[str, ...] = ()
     diagnostics: list[BuildDiagnostic] = field(default_factory=list)
 
     def warn(self, code: str, message: str) -> None:
@@ -363,9 +373,14 @@ class HtmlRenderer:
         attrs = dict(c[0][2])
         url = self.asset(c[2][0])
         styles = []
-        for key in ("width", "height"):
-            if key in attrs:
-                styles.append(key + ":" + self.dimension(attrs[key]))
+        if self.ctx.px_per_mm:
+            # As the PDF slides filter: width 80% and height 46% of the text height unless given, aspect kept.
+            styles = ["width:" + self.dimension(attrs.get("width", "80%")),
+                      "max-height:" + self.text_height(attrs.get("height", "46%"))]
+        else:
+            for key in ("width", "height"):
+                if key in attrs:
+                    styles.append(key + ":" + self.dimension(attrs[key]))
         alt = escape(components.plain(c[1]), quote=True)
         if not url:
             return f'<span class="hypo-placeholder" role="img" aria-label="{alt}">{escape(c[2][0])}</span>'
@@ -373,8 +388,14 @@ class HtmlRenderer:
         return ('<img src="' + escape(url, quote=True) + '" alt="' + alt + '"' + style
                 + self.html_attrs(c[0], exclude={"width", "height"}) + ">")
 
-    @staticmethod
-    def dimension(value: str) -> str:
+    def dimension(self, value: str) -> str:
+        if self.ctx.px_per_mm:
+            match = re.fullmatch(r"\s*(\d*\.?\d+)\s*(mm|cm|in|pt|bp|px)\s*", value)
+            if match:
+                return f"{round(float(match[1]) * _MM_PER_UNIT[match[2]] * self.ctx.px_per_mm, 2):g}px"
+            match = re.fullmatch(r"\s*(\d*\.?\d+)\s*\\(?:linewidth|textwidth|columnwidth)\s*", value)
+            if match:
+                return f"{float(match[1]) * 100:g}%"
         match = re.fullmatch(r"([\d.]+)mm", value)
         if match:
             return f"{float(match[1]) * 3.78:g}px"
@@ -382,6 +403,14 @@ class HtmlRenderer:
             number = float(value)
             return f"{number * 100:g}%" if number <= 1 else f"{number:g}px"
         return value
+
+    def text_height(self, value: str) -> str:
+        """A height where a percentage (or a bare fraction) is of the slide text height, ``--hypo-text-height``."""
+        match = re.fullmatch(r"\s*(\d*\.?\d+)\s*(%?)\s*", value)
+        if match and (match[2] or float(match[1]) <= 1):
+            fraction = float(match[1]) / (100 if match[2] else 1)
+            return f"calc(var(--hypo-text-height) * {fraction:g})"
+        return self.dimension(value)
 
     @staticmethod
     def html_attrs(attr, exclude=()) -> str:
@@ -664,6 +693,10 @@ class HtmlRenderer:
         url = self.asset(source)
         width = attrs.get("width", "")
         style = ' style="width:' + escape(self.dimension(width), quote=True) + '"' if width else ""
+        if self.ctx.px_per_mm:
+            # \HypoFigureEx: width 0.86\linewidth unless given, at most 0.55\textheight high.
+            style = (' style="' + escape("width:" + self.dimension(width or "0.86") + ";max-height:"
+                                         + self.text_height("0.55"), quote=True) + '"')
         number = self.next_number("figure")
         caption = escape(attrs.get("caption", ""))
         label_text = escape(self.number_text("figure", number))
@@ -794,13 +827,42 @@ class HtmlRenderer:
     def diagram(self, code: str) -> str:
         preamble = _DEFAULT_TIKZ_PREAMBLE
         theme_preamble = safe_theme_path(self.ctx.theme_dir, "web/diagram-preamble.tex") if self.ctx.theme_dir else None
+        pack_preamble = self.ctx.pack_dir / "diagram-preamble.tex" if self.ctx.pack_dir else None
         if theme_preamble is not None and theme_preamble.is_file():
             preamble = theme_preamble.read_text(encoding="utf-8")
+        elif pack_preamble is not None and pack_preamble.is_file():
+            preamble = pack_preamble.read_text(encoding="utf-8")
         if shutil.which("xelatex") is None or shutil.which("pdftocairo") is None:
             self.ctx.warn("TIKZ_UNAVAILABLE", "xelatex/pdftocairo not found; TikZ shown as source.")
             return '<pre class="hypo-tikz-source"><code>' + escape(code) + "</code></pre>"
         if "\\begin{tikzpicture}" not in code:
             code = "\\begin{tikzpicture}\n" + code + "\n\\end{tikzpicture}"
+        # One drawing per palette (the preamble reads \HypoPalette), one image when they come out the same.
+        drawings = []
+        for palette in self.ctx.palettes or (None,):
+            head = (f"\\def\\HypoPalette{{{palette}}}\n" if palette else "") + preamble
+            svg = self._tikz_svg(code, head)
+            if svg is None:
+                self.ctx.warn("TIKZ_FAILED", "TikZ compilation failed; diagram shown as source.")
+                return '<pre class="hypo-tikz-source"><code>' + escape(code) + "</code></pre>"
+            drawings.append((palette, svg))
+        urls = {palette: self._svg_url(name, data) for palette, (name, data) in drawings
+                if palette is None or data != drawings[0][1][1] or palette == drawings[0][0]}
+        url = urls[drawings[0][0]]
+        attributes = ""
+        if set(urls) == {"dark", "light"}:
+            attributes = (' data-logo-dark="' + escape(urls["dark"], quote=True) + '" data-logo-light="'
+                          + escape(urls["light"], quote=True) + '"')
+        if self.ctx.px_per_mm:
+            # pdftocairo sizes the SVG in big points: the diagram's size on the PDF page.
+            size = re.search(rb'<svg[^>]*\swidth="([\d.]+)(?:pt)?"', drawings[0][1][1])
+            if size:
+                width = float(size[1]) * 25.4 / 72 * self.ctx.px_per_mm
+                attributes += f' style="width:{round(width, 2):g}px"'
+        return '<img class="hypo-tikz" src="' + escape(url, quote=True) + '" alt="Diagram"' + attributes + ">"
+
+    def _tikz_svg(self, code: str, preamble: str) -> tuple[str, bytes] | None:
+        """``(file name, SVG bytes)`` of a standalone TikZ picture, or ``None`` when it does not compile."""
         digest = hashlib.sha256((code + preamble).encode()).hexdigest()[:16]
         with tempfile.TemporaryDirectory(prefix="hypodoc-tikz-") as directory:
             work = Path(directory)
@@ -812,18 +874,18 @@ class HtmlRenderer:
             result = subprocess.run(["xelatex", "-interaction=nonstopmode", "-halt-on-error", "diagram.tex"],
                                     cwd=work, capture_output=True, text=True)
             if result.returncode:
-                self.ctx.warn("TIKZ_FAILED", "TikZ compilation failed; diagram shown as source.")
-                return '<pre class="hypo-tikz-source"><code>' + escape(code) + "</code></pre>"
+                return None
             svg = work / f"tikz-{digest}.svg"
             subprocess.run(["pdftocairo", "-svg", str(work / "diagram.pdf"), str(svg)], check=True, capture_output=True)
-            if self.ctx.inline_assets:
-                url = "data:image/svg+xml;base64," + base64.b64encode(svg.read_bytes()).decode()
-            else:
-                destination = self.ctx.target / "assets" / svg.name
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(svg, destination)
-                url = destination.relative_to(self.ctx.target).as_posix()
-        return '<img class="hypo-tikz" src="' + escape(url, quote=True) + '" alt="Diagram">'
+            return svg.name, svg.read_bytes()
+
+    def _svg_url(self, name: str, data: bytes) -> str:
+        if self.ctx.inline_assets:
+            return "data:image/svg+xml;base64," + base64.b64encode(data).decode()
+        destination = self.ctx.target / "assets" / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(data)
+        return destination.relative_to(self.ctx.target).as_posix()
 
 
 _VISIBLE_INLINES = frozenset({"Math", "Image", "Code", "RawInline", "Cite", "Note"})

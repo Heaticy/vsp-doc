@@ -1,0 +1,106 @@
+/* HypoDoc deck navigation (deck-nav.js, theme web setting `nav`): screen-pixel chrome outside the scaled
+   slide canvas. A floating toolbar (top right here; a theme may move it), a progress bar split by chapter along
+   the bottom edge, a contents drawer and a shortcuts dialog. HypoDoc's palette toggle stays in the DOM (the
+   theme button clicks it) but is hidden, as is Reveal's progress line. Colours and faces come from the
+   --deck-* properties below, which default to HypoDoc's --hypo-* palette; body.deck-nav-still (nav.motion
+   false) opens the dialogs without their slide-in and pop-in. */
+:root{--deck-ink:var(--hypo-ink);--deck-muted:var(--hypo-muted);--deck-dim:var(--hypo-muted);--deck-line:var(--hypo-border);
+  --deck-bg:var(--hypo-bg);--deck-band:var(--hypo-surface);--deck-panel:var(--hypo-surface);--deck-panel-top:var(--hypo-surface);
+  --deck-accent:var(--hypo-accent);--deck-accent-2:var(--hypo-accent);--deck-shadow:#0003;
+  --deck-font:var(--hypo-font);--deck-mono:var(--hypo-mono)}
+body.deck-nav-ready .hypo-palette-toggle{visibility:hidden;pointer-events:none}
+body.deck-nav-ready .reveal .progress{display:none!important}
+.deck-toolbar{position:fixed;top:12px;right:12px;z-index:1000;display:flex;align-items:center;gap:2px;max-width:calc(100vw - 24px);padding:4px;border:1px solid color-mix(in srgb,var(--deck-line) 85%,transparent);border-radius:999px;background:color-mix(in srgb,var(--deck-band) 80%,transparent);-webkit-backdrop-filter:blur(12px) saturate(1.3);backdrop-filter:blur(12px) saturate(1.3);box-shadow:0 6px 24px var(--deck-shadow);color:var(--deck-ink);font:600 13px/1 var(--deck-font);opacity:.48;transition:opacity .2s}
+.deck-toolbar:is(:hover,:has(:focus-visible)),body.deck-dialog-open .deck-toolbar,body.deck-overview-open .deck-toolbar{opacity:1}
+.deck-tool{display:inline-flex;flex:none;align-items:center;justify-content:center;gap:6px;height:34px;min-width:34px;padding:0 8px;border:0;border-radius:999px;background:none;color:inherit;font:inherit;text-decoration:none;white-space:nowrap;cursor:pointer;transition:background .15s,color .15s}
+.deck-tool:is(:hover,:focus-visible){outline:none;background:color-mix(in srgb,var(--deck-accent) 16%,transparent);color:var(--deck-accent)}
+.deck-tool:focus-visible{box-shadow:inset 0 0 0 2px var(--deck-accent)}
+.deck-tool:disabled{opacity:.35;cursor:default;background:none;color:inherit}
+.deck-tool svg{display:block;flex:none;width:18px;height:18px}
+.deck-tool[aria-pressed=true]{color:var(--deck-accent)}
+.deck-tool[hidden]{display:none}
+a.deck-back{padding:0 12px 0 8px}
+.deck-sep{flex:none;width:1px;height:20px;margin:0 4px;background:var(--deck-line)}
+.deck-theme .i-sun,:root[data-theme="light"] .deck-theme .i-moon,.deck-fullscreen[aria-pressed=true] .i-expand,.deck-fullscreen .i-shrink{display:none}
+:root[data-theme="light"] .deck-theme .i-sun,.deck-fullscreen[aria-pressed=true] .i-shrink{display:block}
+.deck-counter{flex:none;padding:0 8px;font-variant-numeric:tabular-nums;letter-spacing:.04em;color:var(--deck-muted)}.deck-counter b{color:var(--deck-ink);font-weight:700}
+.deck-tool.deck-section-pill{min-width:0;flex:0 1 auto;max-width:260px;height:26px;margin:0 4px 0 2px;padding:0 12px;background:color-mix(in srgb,var(--deck-accent) 12%,transparent);color:var(--deck-accent);font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.deck-section-pill span{overflow:hidden;text-overflow:ellipsis}
+.deck-step-btn{display:none}
+@media (max-width:900px),(pointer:coarse){
+  .deck-toolbar{opacity:1}.deck-tool.deck-step-btn{display:inline-flex}.deck-back-label,.deck-tool.deck-section-pill{display:none}
+}
+@media (pointer:coarse){.deck-tool{height:40px;min-width:40px}}
+/* On short screens the canvas scales down while the toolbar keeps its screen size: at 1280 × 720 the 44 px bar
+   reached 56 px and covered the top of the header logo (52 px). A slimmer bar clears it down to about 650 px. */
+@media (max-height:820px) and (pointer:fine){.deck-toolbar{top:8px;padding:2px}.deck-tool{height:30px;min-width:30px}}
+@media (max-width:420px){.deck-toolbar{right:6px;top:6px;max-width:calc(100vw - 12px)}.deck-tool{padding:0 4px}.deck-sep{margin:0 1px}.deck-counter{padding:0 2px}}
+
+.deck-progress{position:fixed;left:0;right:0;bottom:0;z-index:999;display:flex;align-items:flex-end;height:12px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.deck-progress-track{display:flex;gap:3px;width:100%;height:4px;transition:height .18s}
+.deck-progress:hover .deck-progress-track{height:7px}
+.deck-progress-seg{position:relative;flex:1 1 0;min-width:4px;overflow:hidden;background:color-mix(in srgb,var(--deck-ink) 14%,transparent);transition:background .15s}
+.deck-progress-seg>i{position:absolute;inset:0;transform:scaleX(var(--fill,0));transform-origin:left;background:color-mix(in srgb,var(--deck-accent) 50%,var(--deck-muted));transition:transform .45s cubic-bezier(.26,.86,.44,.985)}
+.deck-progress-seg.is-current{background:color-mix(in srgb,var(--deck-accent) 22%,transparent)}
+.deck-progress-seg.is-current>i{background:linear-gradient(90deg,var(--deck-accent),var(--deck-accent-2))}
+.deck-progress-seg.is-hover{background:color-mix(in srgb,var(--deck-ink) 30%,transparent)}
+.deck-progress-tip{position:fixed;left:0;bottom:20px;z-index:1001;max-width:min(600px,calc(100vw - 16px));padding:7px 13px;border:1px solid var(--deck-line);border-radius:999px;background:color-mix(in srgb,var(--deck-band) 94%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 8px 26px var(--deck-shadow);color:var(--deck-ink);font:600 12.5px/1.3 var(--deck-font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;opacity:0;transform:translate(-50%,4px);transition:opacity .12s,transform .12s}
+.deck-progress-tip.is-visible{opacity:1;transform:translate(-50%,0)}
+.deck-progress-tip b{font-weight:700;letter-spacing:.04em;color:var(--deck-accent)}
+.deck-progress-tip span{color:var(--deck-dim);font-variant-numeric:tabular-nums}
+
+.deck-dialog{box-sizing:border-box;padding:0;border:1px solid var(--deck-line);background:var(--deck-panel);color:var(--deck-ink);font:15px/1.45 var(--deck-font);box-shadow:0 24px 80px var(--deck-shadow)}
+.deck-dialog::backdrop{background:#000a;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+.deck-dialog-head{display:flex;align-items:center;gap:12px;padding:18px 14px 12px 20px}
+.deck-dialog-head>div{flex:1;min-width:0}
+.deck-dialog-head small{display:block;margin-bottom:4px;font:700 11px/1.2 var(--deck-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--deck-accent)}
+.deck-dialog-head h2{margin:0;font:700 18px/1.3 var(--deck-font);color:var(--deck-ink)}
+.deck-close{display:flex;flex:none;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border:1px solid var(--deck-line);border-radius:50%;background:none;color:var(--deck-muted);cursor:pointer}
+.deck-close:is(:hover,:focus-visible){outline:none;border-color:var(--deck-accent);color:var(--deck-accent)}.deck-close svg{width:18px;height:18px}
+
+.deck-toc{position:fixed;inset:0 0 0 auto;width:min(440px,100vw);max-width:100vw;height:100%;max-height:100%;margin:0;border-width:0 0 0 1px;border-radius:16px 0 0 16px;overflow:hidden}
+.deck-toc[open]{display:flex;flex-direction:column}
+body:not(.deck-nav-still) .deck-toc[open]{animation:deck-drawer-in .22s ease-out}
+@keyframes deck-drawer-in{from{opacity:0;transform:translateX(28px)}}
+.deck-toc-search{position:relative;display:block;margin:0 16px 10px}
+.deck-toc-search svg{position:absolute;left:11px;top:50%;width:17px;height:17px;transform:translateY(-50%);color:var(--deck-dim);pointer-events:none}
+.deck-toc-search input{width:100%;height:38px;padding:0 12px 0 36px;border:1px solid var(--deck-line);border-radius:10px;background:var(--deck-bg);color:var(--deck-ink);font:inherit;font-size:14px}
+.deck-toc-search input::placeholder{color:var(--deck-dim)}
+.deck-toc-search input:focus{outline:none;border-color:var(--deck-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--deck-accent) 22%,transparent)}
+.deck-toc-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 10px 24px;border-top:1px solid var(--deck-line)}
+.deck-toc-chapter{margin:4px 0;border-radius:12px}
+.deck-toc-chapter.is-active{background:color-mix(in srgb,var(--deck-accent) 6%,transparent)}
+.deck-toc-chapter-head{display:flex;align-items:center;gap:4px;padding-right:6px}
+.deck-toc-chapter-toggle{display:grid;flex:1;min-width:0;grid-template-columns:14px 24px minmax(0,1fr) auto;align-items:center;gap:8px;padding:10px 8px;border:0;border-radius:10px;background:none;color:var(--deck-ink);font:700 14.5px/1.3 var(--deck-font);text-align:left;cursor:pointer}
+.deck-toc-chapter-toggle:is(:hover,:focus-visible){outline:none;color:var(--deck-accent)}.deck-toc-chapter-toggle:focus-visible{box-shadow:inset 0 0 0 2px var(--deck-accent)}
+.deck-toc-chapter-toggle svg{width:14px;height:14px;color:var(--deck-dim);transition:transform .18s}
+.deck-toc-chapter-toggle[aria-expanded=true] svg{transform:rotate(90deg)}
+.deck-toc-num{font:700 12px/1 var(--deck-mono);color:var(--deck-accent)}
+.deck-toc-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.deck-toc-count{min-width:22px;padding:3px 7px;border-radius:999px;background:color-mix(in srgb,var(--deck-ink) 9%,transparent);color:var(--deck-muted);font:600 11.5px/1 var(--deck-font);font-variant-numeric:tabular-nums;text-align:center}
+.deck-toc-jump{flex:none;padding:5px 10px;border:1px solid var(--deck-line);border-radius:999px;background:none;color:var(--deck-muted);font:600 12px/1.2 var(--deck-font);white-space:nowrap;cursor:pointer;opacity:0;transition:opacity .15s}
+.deck-toc-chapter:is(:hover,:focus-within,.is-active) .deck-toc-jump{opacity:1}
+.deck-toc-jump:is(:hover,:focus-visible){outline:none;border-color:var(--deck-accent);color:var(--deck-accent)}
+.deck-toc-slides{margin:0;padding:0 0 8px 30px;list-style:none}
+.deck-toc-item{display:grid;grid-template-columns:2.2em minmax(0,1fr);gap:8px;width:100%;padding:6px 10px;border:0;border-radius:8px;background:none;color:var(--deck-muted);font:14px/1.35 var(--deck-font);text-align:left;cursor:pointer}
+.deck-toc-item>span:first-child{color:var(--deck-dim);font-size:12.5px;font-variant-numeric:tabular-nums;text-align:right}
+.deck-toc-item:is(:hover,:focus-visible){outline:none;background:color-mix(in srgb,var(--deck-accent) 12%,transparent);color:var(--deck-ink)}
+.deck-toc-item:focus-visible{box-shadow:inset 0 0 0 2px var(--deck-accent)}
+.deck-toc-item[aria-current=page]{background:color-mix(in srgb,var(--deck-accent) 16%,transparent);box-shadow:inset 3px 0 var(--deck-accent);color:var(--deck-ink);font-weight:700}
+.deck-toc-item[aria-current=page]>span:first-child{color:var(--deck-accent)}
+.deck-toc-cover{margin:6px 0 8px;padding:0 0 8px;border-bottom:1px solid var(--deck-line)}
+.deck-toc-cover.deck-toc-trail{margin:8px 0 6px;padding:8px 0 0;border-bottom:0;border-top:1px solid var(--deck-line)}.deck-toc-cover .deck-toc-item{padding:8px 10px;color:var(--deck-ink)}
+.deck-toc-empty{margin:0;padding:28px 12px;color:var(--deck-muted);text-align:center}
+.deck-toc [hidden]{display:none}
+
+.deck-help{width:min(420px,calc(100vw - 32px));border-radius:16px}
+body:not(.deck-nav-still) .deck-help[open]{animation:deck-pop-in .18s ease-out}
+@keyframes deck-pop-in{from{opacity:0;transform:translateY(8px) scale(.98)}}
+.deck-help dl{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:10px 18px;margin:0;padding:6px 22px 22px}
+.deck-help dt{display:flex;justify-content:flex-end;gap:4px}
+.deck-help dd{margin:0;color:var(--deck-muted)}
+.deck-help kbd{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 7px;border:1px solid var(--deck-line);border-bottom-width:2px;border-radius:6px;background:var(--deck-panel-top);color:var(--deck-ink);font:600 12.5px/1 var(--deck-mono)}
+
+@media (prefers-reduced-motion:reduce){.deck-toolbar,.deck-tool,.deck-progress-track,.deck-progress-seg>i,.deck-progress-tip,.deck-toc[open],.deck-help[open]{transition:none;animation:none}}
+@media print{.deck-toolbar,.deck-progress,.deck-progress-tip{display:none!important}}
+html.reveal-print :is(.deck-toolbar,.deck-progress,.deck-progress-tip){display:none!important}
