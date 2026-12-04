@@ -23,6 +23,8 @@ class BuildError(RuntimeError):
 
 
 SUPPORTED_PAPERS = frozenset({"a4paper", "letterpaper"})
+TECH_THEME = "tech"
+TECH_DIR = Path(__file__).resolve().parent / "resources" / "slides" / "tech"
 
 
 @dataclass(frozen=True)
@@ -73,10 +75,15 @@ def build_pdf(
         selected_theme = themes_module.resolve_theme(
             source, override=theme, document_type=options.document_type
         )
-        takeover = None
+        tex_roots: tuple[Path, ...] = ()
         if options.document_type == "beamer":
             takeover = themes_module.takeover_settings(selected_theme)
-            themes_module.theme_base(selected_theme)
+            if takeover:
+                tex_roots = takeover.texinputs
+            if TECH_THEME in (selected_theme, themes_module.theme_base(selected_theme)):
+                # The vendored VSP-Beamer files must win over a VSP-Beamer
+                # installed in the user's texmf tree (another version).
+                tex_roots = (TECH_DIR,)
             themes_module.resolve_palette(source, selected_theme)
     except themes_module.ThemeError as exc:
         raise BuildError(str(exc)) from exc
@@ -125,7 +132,7 @@ def build_pdf(
                 tex_path.name,
             ],
             cwd=work_dir,
-            env=_latex_environment(extra_roots=takeover.texinputs if takeover else ()),
+            env=_latex_environment(extra_roots=tex_roots),
             capture_output=True,
             check=False,
             text=True,

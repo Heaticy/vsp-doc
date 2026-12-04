@@ -84,7 +84,8 @@ def test_tech_uses_only_its_three_faces_and_keeps_code_spacing(runner, cli_app, 
     pdf = build(runner, cli_app, tmp_path)
     fonts = subprocess.check_output(["pdffonts", str(pdf)], text=True).splitlines()[2:]
     names = {line.split()[0].split("+", 1)[-1] for line in fonts}
-    allowed = re.compile(r"(LMSans\d+-(Regular|Bold|Oblique)|LMMono\d+-Regular|NotoSansCJK\w*-(Regular|Bold))(-Identity-H)?")
+    # One design size each: Latin Modern 10 only (the cover artwork once brought LMMono8).
+    allowed = re.compile(r"(LMSans10-(Regular|Bold|Oblique)|LMMono10-Regular|NotoSansCJK\w*-(Regular|Bold))(-Identity-H)?")
     assert names and all(allowed.fullmatch(name) for name in names), names
     text = re.sub(r"[ \t]+", " ", extract_text(pdf))
     # xeCJK used to drop the space after a Chinese character in inline code.
@@ -109,3 +110,14 @@ def test_palette_switches_the_canvas(runner, cli_app, tmp_path):
     light = build(runner, cli_app, tmp_path, "light")
     assert background(dark, 2) < 40
     assert background(light, 2) > 200
+
+
+def test_vendored_vsp_beamer_wins_over_an_installed_one(runner, cli_app, tmp_path, monkeypatch):
+    # A VSP-Beamer of another version in the user's texmf tree must not be picked up.
+    installed = tmp_path / "texmf" / "tex" / "latex" / "vsp-beamer"
+    installed.mkdir(parents=True)
+    (installed / "beamerthemeVSP.sty").write_text(
+        "\\ProvidesPackage{beamerthemeVSP}\\PackageError{beamerthemeVSP}{installed copy loaded}{}\n",
+        encoding="utf-8")
+    monkeypatch.setenv("TEXMFHOME", str(tmp_path / "texmf"))
+    build(runner, cli_app, tmp_path)

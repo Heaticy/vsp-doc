@@ -6,7 +6,9 @@
 (`shared-assets/logos/ShanghaiTech_Name*.pdf`). The VSP-Beamer source is under the MIT License below.
 The circuit artwork is compiled from the SI100B course slide theme and remains subject to that
 project's terms; the ShanghaiTech names and logos remain the property of their owner and are not
-relicensed (see VSP-Beamer's THIRD_PARTY_ASSETS.md).
+relicensed (see VSP-Beamer's THIRD_PARTY_ASSETS.md). The two cover PDFs have their text converted
+to outlines (`gs -sDEVICE=pdfwrite -dNoOutputFonts`), so a deck embeds no Latin Modern Mono 8;
+they are otherwise unchanged.
 
 ```text
 MIT License
