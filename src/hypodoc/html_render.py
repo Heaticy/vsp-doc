@@ -801,7 +801,7 @@ class HtmlRenderer:
         self.photo_styles, self.photo_index = saved_styles, saved_index
         tag = spec.get("html", "div")
         if spec.get("html_template"):
-            values = {key: escape(str(value), quote=True) for key, value in a.items()}
+            values = {key: escape(str(value), quote=True) for key, value in {**spec.get("defaults", {}), **a}.items()}
             values["content"] = content
             self.photo_styles, self.photo_index = spec.get("photos", []), 0
             for slot in spec.get("slots", []):

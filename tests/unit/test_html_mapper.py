@@ -80,6 +80,16 @@ def test_generic_widget_host_and_optional_prefix(tmp_path):
         render(tmp_path, [div("web", [], widget="Bad Name")])
 
 
+def test_theme_component_template_fills_variant_defaults(tmp_path):
+    # The LaTeX template already falls back to the variant defaults; the HTML one must too.
+    components = {"box": {"variants": {"default": {"defaults": {"pad": "3mm"},
+                                                   "html_template": '<i style="--pad:${pad}">${content}</i>'}}}}
+    plain, _ = render(tmp_path, [div("box", [para("x")])], theme_config={"components": components})
+    padded, _ = render(tmp_path, [div("box", [para("x")], pad="1.5mm")], theme_config={"components": components})
+    assert '<i style="--pad:3mm"><p>x</p></i>' in plain
+    assert '<i style="--pad:1.5mm"><p>x</p></i>' in padded
+
+
 def test_missing_asset_fails_closed_unless_placeholders_allowed(tmp_path):
     figure = div("figure", src="missing.png", caption="cap")
     with pytest.raises(HtmlRenderError):
