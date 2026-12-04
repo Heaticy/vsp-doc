@@ -20,16 +20,8 @@
 | 0.x | 1.0 |
 | --- | --- |
 | `academic-clean` | `classic-readable` 或 `course-notes` |
-| Beamer `shanghaitech` | `school` |
-| Beamer `minimal` | `simple` |
-| Beamer `glass` | `simple` 或 `nature` |
-| Beamer `plain` | `simple` |
 
-幻灯片未写 `theme` 时默认 `simple`。全部主题见[模板与主题](../Skills/hypodoc/references/themes.md)。
-
-## 参数
-
-- `--school-cover` 已移除，改在 frontmatter 写 `school_cover: diagonal`。
+幻灯片唯一内置主题是 `tech`；不写 `theme` 时也使用它。若旧幻灯片显式指定了已移除的内置主题，请移除该字段或改为 `theme: tech`，并删除旧主题专属的封面设置。旧主题名不会自动转换。已有的外部主题目录仍可使用；若声明了内置 `base`，它必须为 `tech`。详见[模板与主题](../Skills/hypodoc/references/themes.md)。
 
 ## 其他
 

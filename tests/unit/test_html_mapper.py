@@ -107,7 +107,6 @@ def test_web_settings_merge_and_validate(tmp_path):
     (tmp_path / "web/theme.json").write_text(json.dumps({"widget_tag_prefix": "<script>"}))
     with pytest.raises(web_slides.WebSlidesError):
         web_slides.web_settings(tmp_path, {})
-    assert web_slides.web_settings("simple", {}) == {}
 
 
 def test_preview_server_serves_html(tmp_path):

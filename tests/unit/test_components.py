@@ -26,7 +26,7 @@ def test_semantic_slots_escape_text_and_unwrap_web_for_pdf():
     text = json.dumps(output)
     assert r"\\Card{A\\&B}" in text
     assert "Browser only" not in text
-    assert components.prepare_markdown("### Legacy\n\nUnchanged.\n", "simple") == "### Legacy\n\nUnchanged.\n"
+    assert components.prepare_markdown("### Legacy\n\nUnchanged.\n", "tech") == "### Legacy\n\nUnchanged.\n"
 
 
 def test_pdf_resources_ignore_web_only_images():

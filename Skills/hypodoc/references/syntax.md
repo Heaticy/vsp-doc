@@ -21,7 +21,7 @@
 | `title_page` `section_dividers` `subsection_dividers` | `true` / `false` | 幻灯片封面页、H1/H2 分隔页 |
 | `aspectratio` `institute` `closing` | `"169"` `"43"`；文本；文本 | 幻灯片比例（带引号）、署名单位、结束页文字 |
 | `lang` | `zh` / `en` | 默认标签语言（图、表、题、块名）；省略时按正文是否含中文判断 |
-| `school_cover` | `standard` / `diagonal` | 仅 `theme: school` |
+| `palette` | `dark` / `light` | `tech` 及继承它的外部主题；默认 `dark` |
 | `font_preset` | `preferred` / `portable` | 幻灯片字体；`portable` 只用开放字体 |
 
 ## 标题与编号

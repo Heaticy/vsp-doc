@@ -34,7 +34,7 @@ def test_external_build_from_another_cwd(external_deck, tmp_path, monkeypatch, r
     before = {p.relative_to(directory): p.read_bytes() for p in directory.rglob("*") if p.is_file()}
     arguments = ["build", str(source), "--strict"]
     if override:
-        source.write_text(source.read_text().replace("../../主题 含空格/电路", "simple"))
+        source.write_text(source.read_text().replace("../../主题 含空格/电路", "tech"))
         arguments += ["--theme", "../../主题 含空格/电路"]
     monkeypatch.chdir(tmp_path)
     result = runner.invoke(cli_app, arguments)

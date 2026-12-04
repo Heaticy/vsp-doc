@@ -53,7 +53,7 @@ NOTE = "::: {.note #n1}\nNOTEBODY\n:::\n\nSee [](#n1).\n"
 
 
 @needs_tex
-@pytest.mark.parametrize("frontmatter", ["profile: article\nlang: en", "profile: beamer\nlang: en\ntheme: simple"])
+@pytest.mark.parametrize("frontmatter", ["profile: article\nlang: en", "profile: beamer\nlang: en"])
 def test_note_reference_builds_in_pdf(runner, cli_app, tmp_path, frontmatter):
     source = tmp_path / "note.md"
     body = NOTE if "beamer" not in frontmatter else "### Frame\n\n" + NOTE

@@ -4,7 +4,7 @@
 
 ## 内置主题
 
-`simple`（默认）、`school`、`academic`、`lecture`、`pitch`、`nature`、`ink`、`dark`、`tech`（`palette: dark` / `light`）。预览图见 [themes.md](themes.md#幻灯片主题)。
+`tech` 是唯一内置主题，不写 `theme` 时默认使用。用 `palette: dark`（默认）或 `palette: light` 选择配色，见 [themes.md](themes.md#幻灯片主题)。
 
 ## 常用 frontmatter
 

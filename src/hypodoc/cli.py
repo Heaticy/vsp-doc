@@ -39,7 +39,7 @@ def main(version: Annotated[bool, typer.Option("--version", is_eager=True)] = Fa
 def init_document(
     output: Annotated[Path, typer.Argument(help="New Markdown file; existing files are never overwritten.")],
     template: Annotated[str, typer.Option(help=", ".join(starter.TEMPLATES))] = "document",
-    theme: Annotated[str | None, typer.Option(help="Optional compatible theme ID or external theme directory.")] = None,
+    theme: Annotated[str | None, typer.Option(help="Compatible theme ID (slides: tech) or external Beamer directory.")] = None,
 ) -> None:
     """Create a ready-to-edit source file from an installed template."""
     try:
@@ -94,7 +94,7 @@ def convert(
         str | None,
         typer.Option(
             "--theme",
-            help="Theme ID or external Beamer directory (relative to the Markdown file). Overrides frontmatter.",
+            help="Override frontmatter with a theme ID (slides default: tech) or a source-relative Beamer directory.",
         ),
     ] = None,
     answer_mode: Annotated[
@@ -148,7 +148,7 @@ def build(
         str | None,
         typer.Option(
             "--theme",
-            help="Theme ID or external Beamer directory (relative to the Markdown file). Overrides frontmatter.",
+            help="Override frontmatter with a theme ID (slides default: tech) or a source-relative Beamer directory.",
         ),
     ] = None,
     answer_mode: Annotated[

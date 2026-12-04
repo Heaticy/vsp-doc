@@ -28,17 +28,16 @@ def test_tech_palette_defaults_to_dark(tmp_path, frontmatter, expected):
     assert themes.resolve_palette(write_source(tmp_path, frontmatter), "tech") == expected
 
 
-@pytest.mark.parametrize("frontmatter,theme,message", [
-    ("palette: sepia\n", "tech", "palette must be one of: dark, light"),
-    ("palette: light\n", "simple", "needs a theme drawn in several palettes"),
-])
-def test_unsupported_palette_is_rejected(tmp_path, frontmatter, theme, message):
-    with pytest.raises(themes.ThemeError, match=message):
-        themes.resolve_palette(write_source(tmp_path, frontmatter), theme)
+def test_unsupported_palette_is_rejected(tmp_path):
+    with pytest.raises(themes.ThemeError, match="palette must be one of: dark, light"):
+        themes.resolve_palette(write_source(tmp_path, "palette: sepia\n"), "tech")
 
 
-def test_palette_on_simple_theme_without_palette_is_none(tmp_path):
-    assert themes.resolve_palette(write_source(tmp_path, ""), "simple") is None
+def test_standalone_external_theme_does_not_inherit_palettes(tmp_path):
+    shell = make_shell(tmp_path / "shell", {})
+    assert themes.resolve_palette(write_source(tmp_path, ""), shell) is None
+    with pytest.raises(themes.ThemeError, match="needs a theme drawn in several palettes"):
+        themes.resolve_palette(write_source(tmp_path, "palette: light\n"), shell)
 
 
 def test_shell_on_tech_inherits_its_palettes_and_resources(tmp_path):

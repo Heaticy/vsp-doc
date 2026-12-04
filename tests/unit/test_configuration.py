@@ -30,7 +30,7 @@ def test_invalid_configuration_fails_early(tmp_path, metadata):
         document_options.resolve_document_options(source(tmp_path, metadata))
 
 
-@pytest.mark.parametrize("profile,theme", [("book", "school"), ("beamer", "classic-readable"), ("beamer", "glass")])
+@pytest.mark.parametrize("profile,theme", [("book", "tech"), ("beamer", "classic-readable")])
 def test_incompatible_theme_does_not_silently_fall_back(tmp_path, profile, theme):
     path = source(tmp_path, f"profile: {profile}\ntheme: {theme}")
     with pytest.raises(themes.ThemeError):
@@ -45,3 +45,12 @@ def test_invalid_theme_reports_error_without_pandoc(tmp_path, runner, cli_app, m
     assert result.exit_code != 0
     assert "no-such-theme" in result.output
     assert not output.exists()
+
+
+def test_removed_slide_theme_reports_the_supported_theme(tmp_path, runner, cli_app, monkeypatch):
+    monkeypatch.setenv("PATH", "")
+    path = source(tmp_path, "profile: beamer\ntheme: simple")
+    result = runner.invoke(cli_app, ["build", str(path)])
+    assert result.exit_code != 0
+    assert "Unsupported theme for profile 'beamer': 'simple'. Use one of: tech." in result.output
+    assert not path.with_suffix(".pdf").exists()

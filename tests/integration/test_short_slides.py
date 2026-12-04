@@ -3,11 +3,10 @@ import pytest
 from hypodoc.convert import ConversionError, convert_markdown
 
 
-@pytest.mark.parametrize("theme", ["simple", "nature"])
 @pytest.mark.parametrize("setting,has_cover", [("", True), ("title_page: true\n", True), ("title_page: false\n", False)])
-def test_cover_switch_preserves_default_and_document_title(tmp_path, theme, setting, has_cover):
+def test_cover_switch_preserves_default_and_document_title(tmp_path, setting, has_cover):
     source = tmp_path / "short.md"
-    source.write_text(f"---\nprofile: beamer\ntheme: {theme}\ntitle: Short report\n{setting}---\n### Result\nEvidence.\n")
+    source.write_text(f"---\nprofile: beamer\ntitle: Short report\n{setting}---\n### Result\nEvidence.\n")
     output = source.with_suffix(".tex")
     convert_markdown(source, output)
     tex = output.read_text()

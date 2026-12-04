@@ -62,14 +62,15 @@ def _json(result):
 
 
 def test_slides_html_is_clean_semantic_dom(runner, cli_app, tmp_path):
-    source = _write(tmp_path, "title: 测试\nprofile: beamer\ntheme: simple\naspectratio: 43")
+    source = _write(tmp_path, "title: 测试\nprofile: beamer\naspectratio: 43")
     result = runner.invoke(cli_app, ["build", str(source), "--format", "html", "--json"])
     assert result.exit_code == 0, result.output
     payload = _json(result)
     assert payload["ok"] is True
     deck = tmp_path / "input-web"
     html = (deck / "index.html").read_text(encoding="utf-8")
-    assert '<html lang="zh-CN"' in html
+    assert '<html lang="zh-CN" data-theme="dark">' in html
+    assert 'href="theme/tech.css"' in html
     assert re.search(r'<section id="[^"]*" class="hypo-slide" data-section="第一节" data-index="1" data-total="1">', html)
     assert 'data-kind="section"' in html
     for banned in ("<si-", "level-bar", "logo-white", "logo-red", "秘密答案", "type: comparison"):

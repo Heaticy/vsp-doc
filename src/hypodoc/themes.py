@@ -15,8 +15,8 @@ class ThemeError(ValueError):
 
 
 DEFAULT_THEME = "plain"
-DEFAULT_SLIDES_THEME = "simple"
-SLIDE_THEMES = ("school", "academic", "lecture", "pitch", "simple", "nature", "ink", "dark", "tech")
+DEFAULT_SLIDES_THEME = "tech"
+SLIDE_THEMES = (DEFAULT_SLIDES_THEME,)
 # Slide themes drawn in more than one palette; the first is the default.
 # Frontmatter `palette` picks one for the PDF and the browser deck's first view.
 THEME_PALETTES = {"tech": ("dark", "light")}

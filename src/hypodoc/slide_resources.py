@@ -1,46 +1,26 @@
 """Validated settings and portable, content-addressed slide resource exports."""
 
-from dataclasses import dataclass
 import hashlib
 from pathlib import Path
 import tempfile
 
 from hypodoc.configuration import ConfigurationError, load_frontmatter, optional_scalar
-from hypodoc.themes import theme_base
+from hypodoc.themes import DEFAULT_SLIDES_THEME, theme_base
 
 ROOT = Path(__file__).resolve().parent / "resources" / "slides"
-THEME_ASSETS = {
-    "school": ["FZU_Beamer.sty", "assets/logo-red.pdf", "assets/logo-white.pdf"],
-    "academic": [],
-    "lecture": [],
-    "pitch": [],
-    "simple": [],
-    "nature": ["assets/nature-cover.jpg", "assets/nature-geometric.pdf"],
-    "ink": ["assets/ink-hills.jpg", "assets/ink-branch.jpg"],
-    "dark": [],
-    "tech": [f"tech/{name}" for name in (
-        "beamerthemeVSP.sty", "beamerthemetutorial-tech.sty", "ShanghaiTech_Name.pdf", "ShanghaiTech_Name_White.pdf",
-        *(f"tech-{palette}-{part}.pdf" for palette in ("dark", "light") for part in ("cover", "edge", "section")),
-        "LICENSE.md")],
-}
+TECH_FILES = ("tech.tex", *(f"tech/{name}" for name in (
+    "beamerthemeVSP.sty", "beamerthemetutorial-tech.sty", "ShanghaiTech_Name.pdf", "ShanghaiTech_Name_White.pdf",
+    *(f"tech-{palette}-{part}.pdf" for palette in ("dark", "light") for part in ("cover", "edge", "section")),
+    "LICENSE.md")))
 SHARED_FILES = ("fonts.tex", "semantics.tex", "hypodoc-pandoc.sty", "NOTICE.md")
 
 
-@dataclass(frozen=True)
-class SlideSettings:
-    school_cover: str = "standard"
-    font_preset: str = "preferred"
-
-
-def settings(source: Path) -> SlideSettings:
+def font_preset(source: Path) -> str:
     metadata = load_frontmatter(source)
-    cover = optional_scalar(metadata, "school_cover") or "standard"
     fonts = optional_scalar(metadata, "font_preset") or "preferred"
-    if cover not in {"standard", "diagonal"}:
-        raise ConfigurationError("school_cover must be standard or diagonal.")
     if fonts not in {"preferred", "portable"}:
         raise ConfigurationError("font_preset must be preferred or portable.")
-    return SlideSettings(cover, fonts)
+    return fonts
 
 
 def _external_files(directory: Path, patterns: tuple[str, ...] | None = None) -> dict[Path, bytes]:
@@ -114,11 +94,9 @@ def export(parent: Path, theme: str | Path, files: tuple[str, ...] | None = None
         payload = {}
         packaged = theme
     if packaged is not None:
-        if packaged not in THEME_ASSETS:
+        if packaged != DEFAULT_SLIDES_THEME:
             raise ValueError(f"No packaged resources for {packaged}")
-        names.extend([f"{packaged}.tex", *THEME_ASSETS[packaged]])
-        if packaged == "nature":
-            names.append("CC-BY-4.0.txt")
+        names.extend(TECH_FILES)
     payload.update({Path(name): (ROOT / name).read_bytes() for name in names})
     digest = hashlib.sha256()
     for relative, data in sorted(payload.items()):

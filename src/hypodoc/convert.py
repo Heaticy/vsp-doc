@@ -91,7 +91,7 @@ def convert_markdown(
         handouts.validate(source, options.layout, effective_theme)
         sheet_orientation = sheets.validate(source, options.layout, effective_theme)
         document_style = None if slides_deck else typography.resolve(source, paper, options.document_type)
-        settings = slide_resources.settings(source) if slides_deck else None
+        font_preset = slide_resources.font_preset(source) if slides_deck else None
         slide_options = slides.resolve_slide_options(source) if slides_deck else None
         takeover = themes_module.takeover_settings(effective_theme) if slides_deck else None
         base_theme = themes_module.theme_base(effective_theme) if slides_deck else None
@@ -191,8 +191,7 @@ def convert_markdown(
                     f"--metadata=theme_file:{theme_file}",
                     f"--metadata=theme_dir:{theme_dir}",
                     f"--metadata=resources_dir:{asset_dir.name}",
-                    f"--metadata=school_cover:{settings.school_cover}",
-                    f"--metadata=font_preset:{settings.font_preset}",
+                    f"--metadata=font_preset:{font_preset}",
                     f"--metadata=answer_mode:{options.answer_mode}",
                     "--metadata=hypo_slides:true",
                     f"--metadata=title_page:{str(slide_options.title_page).lower()}",

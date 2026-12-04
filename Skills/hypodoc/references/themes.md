@@ -14,7 +14,7 @@
 | 通知、公告、说明 | `notice` | article / handout | `plain` | `ink-paper` |
 | 作业要求、提交说明 | `assignment` | article / handout | `ink-paper` | `plain` |
 | 清单、登记表、结算单 | `sheet` | article / sheet | `plain` | — |
-| 演示、讲课、汇报 | `slides` | beamer | `simple` | 见下方幻灯片主题 |
+| 演示、讲课、汇报 | `slides` | beamer | `tech` | 外部主题目录 |
 
 文告（notice、assignment）只能用 `plain` 或 `ink-paper`；sheet 只能用 `plain`；`ink-paper` 只能用于文告。
 
@@ -26,34 +26,11 @@
 - `professional-doc`：蓝灰正式风格，适合技术说明和报告；几何封面。
 - `tech-minimal`：克制的技术风格，适合表格密集的评测、指南和速查表。
 - `warm-handbook`：亲和的手册风格，适合复习资料和分步讲解。
-- `ink-paper`：宣纸淡墨山水背景、宋体标题、朱红重点，用于作业要求等文告；与幻灯片 `ink` 成套。
+- `ink-paper`：宣纸淡墨山水背景、宋体标题、朱红重点，用于作业要求等文告。
 
 ## 幻灯片主题
 
-按用途：
-
-- `school`：上海科技大学，完整页眉页脚与导航；`school_cover: standard`（默认）或 `diagonal`。
-  ![school](../assets/themes/slides-school.jpg)
-- `academic`：组会、论文分享，适合公式与定理较多的内容。
-  ![academic](../assets/themes/slides-academic.jpg)
-- `lecture`：讲课，适合“题目—提示—答案”的节奏。
-  ![lecture](../assets/themes/slides-lecture.jpg)
-- `pitch`：路演、评审，结论先行、大字少字。
-  ![pitch](../assets/themes/slides-pitch.jpg)
-
-按风格：
-
-- `simple`：默认，克制细线，什么场合都不出错。
-  ![simple](../assets/themes/slides-simple.jpg)
-- `nature`：自然摄影封面，正文浅色几何。
-  ![nature](../assets/themes/slides-nature.jpg)
-- `ink`：宣纸宋体朱印，与文档主题 `ink-paper` 配套。
-  ![ink](../assets/themes/slides-ink.jpg)
-- `dark`：深色背景，适合技术分享和暗场投影。
-  ![dark](../assets/themes/slides-dark.jpg)
-- `tech`：VSP-Beamer tutorial-tech，电路标题栏与卡片；`palette: dark`（默认）或 `light`。
-
-拿不准就用 `simple`；给上科大场合用 `school`。
+`tech` 是唯一内置幻灯片主题，也是未指定 `theme` 时的默认主题。它采用 VSP-Beamer `tutorial-tech` 的电路标题栏与卡片；用 `palette: dark`（默认）或 `palette: light` 选择配色。
 
 ## 外部幻灯片主题
 

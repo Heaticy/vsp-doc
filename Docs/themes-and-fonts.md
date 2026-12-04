@@ -45,7 +45,7 @@
 
 ## 幻灯片字体
 
-幻灯片字体由主题选择正文、展示和数学角色，详见下方[主题作者接口](#颜色与字体)。`font_preset: preferred`（默认）按角色寻找本机字体，再用 TeX Live 字体后备；代码字体依次尝试 Consolas、Cascadia Mono、Menlo、Inconsolata，中文有 Fandol 后备。`font_preset: portable` 的拉丁字体只用开放字体，便于跨机器使用。实际使用的后备字体会出现在构建诊断 `FONT_FALLBACK` 中。
+内置 `tech` 使用[下文所列固定字体](#tech-主题)。对于沿用共享字体设置的外部主题，`font_preset: preferred`（默认）按角色寻找本机字体，缺失时使用 TeX Live 字体；`font_preset: portable` 的拉丁字体只用开放字体。实际使用的后备字体会出现在构建诊断 `FONT_FALLBACK` 中。
 
 ## 版面字段
 
@@ -89,11 +89,11 @@ uv run hypodoc convert Examples/external-theme/slides.md -o build/external-theme
 
 ### 叠加在内置主题上：`base`
 
-外部主题只想换课程名、页脚或校徽、其余沿用某个内置主题时，在 `theme.json` 写 `{"base": "tech"}`（值为任一内置幻灯片主题），同目录仍放 `theme.tex`。构建先加载内置主题，再加载外部主题的 `theme.tex`；内置主题的资源和外部主题目录一起进入快照。`base` 不能与 `document_class` 同用。
+外部主题只想换课程名、页脚或校徽时，在 `theme.json` 写 `{"base": "tech"}`，同目录仍放 `theme.tex`。构建先加载 `tech`，再加载外部主题的 `theme.tex`；两者的资源一起进入快照。`base` 不能与 `document_class` 同用。
 
 ## tech 主题
 
-`theme: tech` 是 VSP-Beamer `tutorial-tech` 的 HypoDoc 版：PDF 直接加载随包的 `beamerthemetutorial-tech.sty` 与 `beamerthemeVSP.sty`，标题栏、电路装饰、校徽、页脚、卡片与参考 PDF 一致。frontmatter 的 `palette: dark`（默认）或 `palette: light` 选择深浅两版；其他主题写 `palette` 会报错。
+`tech` 是唯一内置幻灯片主题，也是默认主题。PDF 直接加载随包的 VSP-Beamer `tutorial-tech`，标题栏、电路装饰、校徽、页脚和卡片与参考 PDF 一致。内置主题及继承它的外部主题可用 `palette: dark`（默认）或 `palette: light` 选择深浅两版。
 
 - 字体：西文 Latin Modern Sans，等宽 Latin Modern Mono，中文 Noto Sans CJK SC，只用 Regular 与 Bold。Latin Modern 缺的符号（≥、⊕、→、希腊字母等）交给 Noto Sans CJK SC；三者都没有的 ✗ 用线条画出。
 - 页脚为「短标题 | 短副标题 …… 页码」，取 `short_title`、`short_subtitle`（缺省用 `title`、`subtitle`）；封面可显示 `email`。
@@ -153,10 +153,10 @@ TikZ 的导言入口是 `web/diagram-preamble.tex`，相对于临时编译目录
 
 1. 模板加载 `ctexbeamer`（10pt、顶部对齐、比例取自 `aspectratio`）、TikZ、graphicx、tabularray、booktabs、longtable、array、calc、listings、amssymb、unicode-math、xparse 和 tcolorbox；TikZ 的 calc、positioning、fadings 库与 tabularray 的 booktabs 库可直接用。
 2. 加载 `fonts.tex`，设置默认字号、列表、代码和页边距，再加载 `semantics.tex`，提供语义块、颜色默认值和页面钩子。
-3. 加载主题；外部主题是 `\HypoThemeDir/theme.tex`，内置主题是包内 `<ID>.tex`。两种主题都已能调用共享接口，无需自行复制或再次加载共享文件。
+3. 加载主题；外部主题是 `\HypoThemeDir/theme.tex`，唯一内置主题是包内 `tech.tex`。两种主题都已能调用共享接口，无需自行复制或再次加载共享文件。
 4. 模板按 `number_figures` 确定图注是否编号，再调用 `\HypoApplyFonts` 与 `\HypoFinishColors`，最后设置标题、作者等元数据并注册章节钩子。页钩子应在执行时读取 `\inserttitle` 等命令，不要在主题加载时把其值展开存下来。
 
-模板提供 `\HypoResourceDir`（共享资源根）、`\HypoThemeDir`（当前主题根）、`\HypoFontPreset`、`\HypoAnswerMode` 和 `\SchoolCoverLayout`。后者仅供 school 的封面选项使用。`\passthrough{内容}` 与 `\tightlist` 由模板提供，行内代码无需主题补宏。
+模板提供 `\HypoResourceDir`（共享资源根）、`\HypoThemeDir`（当前主题根）、`\HypoFontPreset` 和 `\HypoAnswerMode`。`\passthrough{内容}` 与 `\tightlist` 由模板提供，行内代码无需主题补宏。
 
 ### 颜色与字体
 

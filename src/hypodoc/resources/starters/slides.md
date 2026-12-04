@@ -4,7 +4,7 @@ subtitle: 一句话说明主题
 author: 演讲者
 date: 2026 年
 profile: beamer
-theme: simple
+theme: tech
 ---
 
 # 问题

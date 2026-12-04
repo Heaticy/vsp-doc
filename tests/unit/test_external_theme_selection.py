@@ -21,7 +21,7 @@ def test_external_theme_resolves_from_source_not_cwd(tmp_path, monkeypatch, sele
         selection = str(tmp_path / "主题/电路")
     expected = make_theme(source_dir / Path(selection.replace("\\", "/")))
     source = source_dir / "lecture.md"
-    source.write_text("---\nprofile: beamer\ntheme: " + ("simple" if use_override else selection) + "\n---\n")
+    source.write_text("---\nprofile: beamer\ntheme: " + ("tech" if use_override else selection) + "\n---\n")
     monkeypatch.chdir(tmp_path)
     assert themes.resolve_theme(source, override=selection if use_override else None,
                                 document_type="beamer") == expected.resolve()

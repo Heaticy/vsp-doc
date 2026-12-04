@@ -13,7 +13,7 @@ def source(tmp_path, body, meta="profile: article\ntheme: plain"):
     return path
 
 
-@pytest.mark.parametrize("profile,theme", [("article", "plain"), ("beamer", "simple")])
+@pytest.mark.parametrize("profile,theme", [("article", "plain"), ("beamer", "tech")])
 def test_content_math_code_tables_and_image_survive_build(tmp_path, repo_root, profile, theme):
     assets = tmp_path / "assets"
     assets.mkdir()
@@ -97,7 +97,7 @@ def test_missing_asset_reports_filename(tmp_path):
     assert not output.exists()
 
 
-@pytest.mark.parametrize("meta", ["profile: article\ntheme: plain", "profile: beamer\ntheme: simple"])
+@pytest.mark.parametrize("meta", ["profile: article\ntheme: plain", "profile: beamer"])
 def test_unknown_directive_is_unwrapped_with_diagnostic(tmp_path, meta):
     path = source(tmp_path, "### Page\n\n::: {.dense}\nDenseBodyMarker\n:::", meta)
     result = convert.convert_markdown(path, tmp_path / "out.tex")

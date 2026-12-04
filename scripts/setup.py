@@ -149,7 +149,7 @@ def main():
     for check in report["required"]:
         print(f"[{'OK' if check['ok'] else '缺失'}] {check['name']}: {check['detail']}")
     if report["ok"]:
-        print("环境就绪。下一步：hypodoc init slides.md --template slides --theme school")
+        print("环境就绪。下一步：hypodoc init slides.md --template slides")
         print("然后：hypodoc build slides.md")
     else:
         print("Python CLI 已就绪，但 PDF 工具链未完整。补齐上述依赖后重新运行 setup 即可。")

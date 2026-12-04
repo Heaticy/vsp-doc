@@ -5,7 +5,7 @@ author: 数值计算课程组
 institute: 数学科学学院
 date: 2026 秋
 profile: beamer
-theme: simple
+theme: tech
 aspectratio: "169"
 answer_mode: review
 ---

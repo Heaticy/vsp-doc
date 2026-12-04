@@ -172,7 +172,7 @@ def test_display_math_stays_display():
 
 def test_code_text_does_not_trigger_component_round_trip():
     text = "### Demo\n\n```markdown\n::: {.web widget=x}\n:::\n```\n\nUse `{.pdf-only}` here.\n"
-    assert components.prepare_markdown(text, "simple") == text
+    assert components.prepare_markdown(text, "tech") == text
 
 
 # ---- Lua filters (pandoc only, no TeX) ----------------------------------------

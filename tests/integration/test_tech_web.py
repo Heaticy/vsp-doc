@@ -65,8 +65,11 @@ def test_external_theme_layers_over_tech_base(runner, cli_app, tmp_path):
     assert json.loads(re.search(r"window.HypoDeckConfig = (\{.*?\});", html).group(1))["nav"]["back"] == "/courses/"
 
 
-def test_switches_are_off_for_other_themes(runner, cli_app, tmp_path):
-    out, html = _build(runner, cli_app, tmp_path, theme="simple")
+def test_tech_switches_are_off_for_an_external_theme_without_base(runner, cli_app, tmp_path):
+    theme = tmp_path / "course"
+    theme.mkdir()
+    (theme / "theme.tex").write_text("% standalone theme")
+    out, html = _build(runner, cli_app, tmp_path, theme="./course")
     for marker in ("hypo-speaker", "hypo-foot-mid", "hypo-divider-number", "deck-nav", "fonts/fonts.css"):
         assert marker not in html
     assert not (out / "fonts").exists()

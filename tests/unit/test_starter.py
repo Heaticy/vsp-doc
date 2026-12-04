@@ -18,15 +18,15 @@ def test_existing_source_is_never_overwritten(tmp_path):
 
 
 def test_theme_must_match_template_profile(tmp_path):
-    with pytest.raises(ValueError, match="school"):
-        starter.create(tmp_path / "no.md", "document", "school")
+    with pytest.raises(ValueError, match="tech"):
+        starter.create(tmp_path / "no.md", "document", "tech")
     with pytest.raises(ValueError, match="Choose a template"):
         starter.create(tmp_path / "no.md", "report")
 
 
 def test_init_cli_defaults_and_build_help(runner, cli_app, tmp_path):
     target = tmp_path / "deck.md"
-    result = runner.invoke(cli_app, ["init", str(target), "--template", "slides", "--theme", "school"])
+    result = runner.invoke(cli_app, ["init", str(target), "--template", "slides"])
     assert result.exit_code == 0, result.output
-    assert "theme: school" in target.read_text()
+    assert "theme: tech" in target.read_text()
     assert runner.invoke(cli_app, ["build", "--help"]).exit_code == 0

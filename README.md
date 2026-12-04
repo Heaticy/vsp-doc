@@ -33,7 +33,7 @@ hypodoc doctor
 
 ```sh
 # Slides：PDF 与离线网页
-hypodoc init talk.md --template slides --theme simple
+hypodoc init talk.md --template slides
 hypodoc build talk.md                      # talk.pdf
 hypodoc build talk.md --format html        # talk-web/index.html
 hypodoc preview talk-web --open            # 本地 HTTP 预览
@@ -62,17 +62,7 @@ hypodoc audit paper.pdf --render-dir build/pages --json
 
 `hypodoc themes` 列出全部内置主题及适用 profile。
 
-| 幻灯片主题 | 特点 |
-| --- | --- |
-| `simple` | 默认；淡底、细线、克制的内容层级 |
-| `school` | 上海科技大学标识、章节导航与双层页脚；`school_cover: standard / diagonal` |
-| `academic` | 组会与论文分享，公式和定理友好 |
-| `lecture` | 讲课节奏：题目、提示、答案 |
-| `pitch` | 路演评审，结论先行、大字少字 |
-| `nature` | 自然摄影封面、浅色几何正文 |
-| `ink` | 宣纸宋体朱印，与文档主题 `ink-paper` 配套 |
-| `dark` | 深色背景，适合暗场投影 |
-| `tech` | VSP-Beamer tutorial-tech：电路标题栏、校徽与卡片；`palette: dark / light` |
+幻灯片唯一内置主题是 `tech`（不写 `theme` 时也使用它），采用 VSP-Beamer `tutorial-tech` 的电路标题栏、校徽与卡片。用 `palette: dark`（默认）或 `palette: light` 选择配色。外部主题可在 `theme.json` 用 `"base": "tech"` 继承它。
 
 文档主题：`plain` `classic-readable` `course-notes` `professional-doc` `tech-minimal` `warm-handbook` `ink-paper`。
 

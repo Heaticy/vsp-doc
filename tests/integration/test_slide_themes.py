@@ -1,21 +1,16 @@
-"""Every slide theme builds the public showcase deck cleanly (requires TeX)."""
+"""Build the public slide showcase with the bundled tutorial-tech theme."""
 import json
 import re
 import shutil
 
-import pytest
-
 from hypodoc.pdf_evidence import extract_text, read_pdf_info
-from hypodoc.themes import SLIDE_THEMES
 
 
-@pytest.mark.parametrize("theme", SLIDE_THEMES)
-def test_showcase_builds_with_every_slide_theme(runner, cli_app, repo_root, tmp_path, theme):
+def test_showcase_builds_with_tech(runner, cli_app, repo_root, tmp_path):
     example = repo_root / "Examples/slides-showcase"
     shutil.copyfile(example / "pm25-week.pdf", tmp_path / "pm25-week.pdf")
     source = tmp_path / "showcase.md"
-    source.write_text((example / "showcase.md").read_text(encoding="utf-8").replace(
-        "theme: simple", f"theme: {theme}", 1), encoding="utf-8")
+    shutil.copyfile(example / "showcase.md", source)
     result = runner.invoke(cli_app, ["build", str(source), "--strict", "--json"])
     assert result.exit_code == 0, result.output
     report = json.loads(result.stdout)
@@ -34,7 +29,7 @@ def test_student_mode_hides_answers_in_slides(runner, cli_app, repo_root, tmp_pa
     shutil.copyfile(example / "pm25-week.pdf", tmp_path / "pm25-week.pdf")
     source = tmp_path / "showcase.md"
     shutil.copyfile(example / "showcase.md", source)
-    result = runner.invoke(cli_app, ["build", str(source), "--answer-mode", "student", "--theme", "lecture"])
+    result = runner.invoke(cli_app, ["build", str(source), "--answer-mode", "student"])
     assert result.exit_code == 0, result.output
     text = extract_text(source.with_suffix(".pdf"))
     assert "提示" in text and "模型外推" not in text

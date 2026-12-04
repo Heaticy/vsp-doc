@@ -7,7 +7,7 @@ author:
 institute: 环境数据实验室
 date: 2026 年 10 月
 profile: beamer
-theme: simple
+theme: tech
 answer_mode: review
 closing: 谢谢 · 欢迎讨论
 ---

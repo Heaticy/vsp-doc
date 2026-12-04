@@ -56,7 +56,6 @@ def test_takeover_settings_are_validated(tmp_path):
     assert "\\renewcommand{\\HypoClosingPage}[1]{\\MyEnd{#1}}" in commands
     assert "\\HypoMapBlock{warning}{warnbox}" in commands
     assert commands.endswith("\\input{\\HypoThemeDir/theme.tex}")
-    assert themes.takeover_settings("simple") is None
 
 
 @pytest.mark.parametrize("data, message", [

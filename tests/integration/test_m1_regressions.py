@@ -36,7 +36,6 @@ def test_slides_support_qa_choices_refs_and_columns(tmp_path):
     source.write_text('''---
 title: Deck
 profile: beamer
-theme: simple
 answer_mode: review
 ---
 # 章节

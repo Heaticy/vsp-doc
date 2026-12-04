@@ -18,7 +18,6 @@ def test_percentage_width_references_and_number_controls(tmp_path):
     source = tmp_path / "bridge.md"
     source.write_text('''---
 profile: beamer
-theme: simple
 number_headings: true
 number_figures: false
 ---
@@ -41,7 +40,7 @@ number_figures: false
 def test_manual_numbers_can_be_controlled_without_changing_old_default(tmp_path):
     import pytest
     source = tmp_path / "manual.md"
-    source.write_text('---\nprofile: beamer\ntheme: simple\nnumber_headings: false\n---\n### 1. Existing\nText\n')
+    source.write_text('---\nprofile: beamer\nnumber_headings: false\n---\n### 1. Existing\nText\n')
     output = source.with_suffix(".tex")
     convert_markdown(source, output)
     assert "1. Existing" in output.read_text()
@@ -51,6 +50,6 @@ def test_manual_numbers_can_be_controlled_without_changing_old_default(tmp_path)
     result = convert_markdown(source, output)
     assert "1. Existing" in output.read_text()
     assert not [d for d in result.diagnostics if d.code == "MANUAL_HEADING_NUMBER"]
-    source.write_text(source.read_text().replace("theme: simple\n", "theme: simple\nnumber_headings: true\n"))
+    source.write_text(source.read_text().replace("profile: beamer\n", "profile: beamer\nnumber_headings: true\n"))
     result = convert_markdown(source, output)
     assert [d for d in result.diagnostics if d.code == "MANUAL_HEADING_NUMBER"]

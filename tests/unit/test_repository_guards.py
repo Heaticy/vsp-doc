@@ -116,7 +116,6 @@ def test_release_guides_kit_contains_the_skill(tmp_path):
     names = set(zipfile.ZipFile(kit).namelist())
     assert "Skills/hypodoc/SKILL.md" in names
     assert "Skills/hypodoc/references/latex-and-vsp.md" in names
-    assert "Skills/hypodoc/assets/themes/slides-simple.jpg" in names
     assert {"README.md", "Docs/architecture.md", "Docs/vsp-beamer.md"} <= names
     assert not any(name.startswith(("build/", "release/")) for name in names)
     import re

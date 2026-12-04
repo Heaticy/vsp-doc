@@ -92,7 +92,7 @@ def test_05_cheatsheet(runner, cli_app, tmp_path):
 
 
 def test_06_standard_beamer_pdf_and_audit(runner, cli_app, tmp_path):
-    source = _init(runner, cli_app, tmp_path / "talk.md", "slides", "--theme", "simple")
+    source = _init(runner, cli_app, tmp_path / "talk.md", "slides")
     _build(runner, cli_app, source, "--strict")
     pdf = tmp_path / "talk.pdf"
     info = pdf_evidence.read_pdf_info(pdf)
