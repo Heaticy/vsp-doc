@@ -69,7 +69,9 @@
 % at \small). Pandoc puts a blank line before a nested list; join the item
 % line back to the previous line the way the tech render does.
 % The join runs before beamer's \itemize, whose colour switch would put a
-% whatsit after the line.
+% whatsit after the line. \lastbox drops the line's shift (the list's
+% \parshape indent), so it is put back with \moveright; the nested list has
+% not set its own \@totalleftmargin yet.
 \def\Hypo@techsublistjoin#1{%
   \ifvmode\ifnum\lastnodetype=1 \ifnum#1>1
     \begingroup
@@ -82,7 +84,7 @@
       \setbox\z@\lastbox
       \skip@=\lastskip\unskip
       \vskip\dimexpr\skip@-\dimen@\relax
-      \nointerlineskip\box\z@
+      \nointerlineskip\moveright\@totalleftmargin\box\z@
     \fi
   \fi\fi\fi}
 \AtBeginEnvironment{itemize}{\expandafter\Hypo@techsublistjoin\expandafter{\the\numexpr\@itemdepth+1}}

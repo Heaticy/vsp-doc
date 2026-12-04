@@ -72,7 +72,8 @@ def build(runner, cli_app, tmp_path, palette=None):
 def page_words(pdf):
     tree = ET.fromstring(subprocess.check_output(["pdftotext", "-bbox", str(pdf), "-"], text=True))
     pages = [n for n in tree.iter() if n.tag.endswith("}page")]
-    return [[(w.text, float(w.get("yMax"))) for w in page.iter() if w.tag.endswith("}word")] for page in pages]
+    return [[(w.text, (float(w.get("xMin")), float(w.get("yMax")))) for w in page.iter() if w.tag.endswith("}word")]
+            for page in pages]
 
 
 def page_boxes(pdf):
@@ -118,16 +119,20 @@ def test_middle_dot_is_latin_modern_in_text_and_code(runner, cli_app, tmp_path):
     assert widths["x·x"][-1] == pytest.approx(1.5 * widths["xx"][-1], abs=0.05)
 
 
-def test_pandoc_nested_list_spaced_like_tech_source(runner, cli_app, tmp_path):
+def test_pandoc_nested_list_placed_like_tech_source(runner, cli_app, tmp_path):
+    # Spacing: the item line before a nested list once sat 1 pt low; indent: it once lost the
+    # list's indent and started at the text margin.
     pages = page_words(build(runner, cli_app, tmp_path))
 
-    def baselines(words):
-        return [y for word, y in words if word in {"第一行", "第二行", "子项", "第三行"}]
+    def positions(words):
+        return [xy for word, xy in words if word in {"第一行", "第二行", "子项", "第三行"}]
 
-    pandoc = next(baselines(p) for p in pages if any(w == "嵌套列表" for w, _ in p))
-    native = next(baselines(p) for p in pages if any("原生" in w for w, _ in p))
+    pandoc = next(positions(p) for p in pages if any(w == "嵌套列表" for w, _ in p))
+    native = next(positions(p) for p in pages if any("原生" in w for w, _ in p))
     assert len(pandoc) == 4
-    assert pandoc == pytest.approx(native, abs=0.05)
+    assert [c for xy in pandoc for c in xy] == pytest.approx([c for xy in native for c in xy], abs=0.05)
+    (first, _), (second, _), _, (third, _) = pandoc
+    assert first == pytest.approx(second, abs=0.05) and second == pytest.approx(third, abs=0.05)
 
 
 def test_palette_switches_the_canvas(runner, cli_app, tmp_path):
