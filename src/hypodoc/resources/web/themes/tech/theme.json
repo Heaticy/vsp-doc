@@ -1,6 +1,7 @@
 {
   "web": {
     "styles": ["tech.css"],
+    "scripts": ["tech-pages.js"],
     "logo": "crest-dark.svg",
     "logo_light": "crest-light.svg",
     "cover": "speaker",

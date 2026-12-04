@@ -116,8 +116,9 @@ body,.reveal,.reveal .slides{font-family:var(--tech-sans)}
   border:2.1px solid var(--tech-line);border-left-width:2.1px;border-radius:18px;
   background:linear-gradient(var(--tech-panel-top),var(--tech-panel));box-shadow:var(--tech-card-shadow);
   font:400 37.51px/54.4px var(--tech-sans);color:var(--tech-ink);text-align:left;break-inside:auto}
-.reveal .hypo-slide-content>.hypo-block:first-child{margin-top:10.7px}
-.reveal .hypo-slide-content .hypo-block+.hypo-block{margin-top:19px}
+.reveal .hypo-slide-content>.hypo-block:first-child{margin-top:11.7px}
+.reveal .hypo-slide-content .hypo-block+.hypo-block{margin-top:20px}
+.reveal .hypo-slide-content>ol+.hypo-block{margin-top:17.7px}
 .reveal .hypo-slide-content :is(.hypo-objective,.hypo-deliverable,.hypo-tip,.hypo-hint,.hypo-answer){--tech-c:var(--tech-green)}
 .reveal .hypo-slide-content :is(.hypo-warning,.hypo-requirement){--tech-c:var(--tech-lilac)}
 .reveal .hypo-slide-content :is(.hypo-task,.hypo-question){--tech-c:var(--tech-blue)}
@@ -169,7 +170,9 @@ body,.reveal,.reveal .slides{font-family:var(--tech-sans)}
   display:flex;align-items:baseline;justify-content:space-between;white-space:nowrap;
   font:700 26.67px/26.67px var(--tech-sans);color:var(--tech-dim)}
 .reveal footer.hypo-slide-footer .hypo-foot-sep{margin:0 26.67px;color:var(--tech-line)}
-.reveal footer.hypo-slide-footer .hypo-page{margin-left:auto;color:var(--tech-dim);word-spacing:-.17em}
+.reveal footer.hypo-slide-footer .hypo-page{flex:none;margin-left:auto;padding-left:26.67px;color:var(--tech-dim);word-spacing:-.17em}
+/* a short subtitle too long for the line ends in an ellipsis before the page number, never under it */
+.reveal footer.hypo-slide-footer>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;padding:.3em 0;margin:-.3em 0}
 
 /* ---- Cover: one 92 mm column from (12 mm, 8 mm): crest 9.8 mm; title 20/26 pt bold; subtitle 10.5/14 pt
    accent; speaker label 7/9 pt bold dim capitals; name 10.5/13 pt bold; detail, email and date 8/11 pt muted.
@@ -193,7 +196,7 @@ section.hypo-cover{display:block!important;padding:96px 0 0 144px!important;box-
    bold. Subsection: title, then its section 10/12 pt muted. Closing: crest, end title 26/32 pt, note 10/13 pt. */
 section.hypo-divider{display:block!important;padding:0!important;box-sizing:border-box;overflow:hidden;
   background:var(--tech-bg) var(--tech-art-section) center/100% 100% no-repeat}
-.reveal section.hypo-divider .hypo-divider-text{position:absolute;left:144px;bottom:458px;width:1440px;text-align:left}
+.reveal section.hypo-divider .hypo-divider-text{--tech-anchor:468;position:absolute;left:144px;bottom:458px;width:1440px;text-align:left}
 .reveal section.hypo-divider[data-level="2"] .hypo-divider-text{bottom:465px}
 .reveal section.hypo-divider .hypo-divider-text>*{margin:0;text-align:left}
 .reveal section.hypo-divider .hypo-divider-text>.hypo-divider-number{font:400 59.27px/67.73px var(--tech-mono);color:var(--tech-accent)}
@@ -206,8 +209,10 @@ section.hypo-divider{display:block!important;padding:0!important;box-sizing:bord
 .reveal section.hypo-closing .hypo-divider-text>.hypo-closing-note{margin-top:23px;font:400 42.33px/55.03px var(--tech-sans);color:var(--tech-muted)}
 
 /* ---- Deck chrome (vendor/deck-nav.css): the band, the crest and the footline stay clear ---- */
-/* the toolbar sits in the bottom margin, between the footline cells; Reveal's corner arrows would cover the page number */
-.deck-toolbar{top:auto;bottom:14px;right:auto;left:50%;transform:translateX(-50%)}
+/* deck-nav.js docks the toolbar below the footline (its text and descenders end at 1040 px), in the letterbox
+   when there is room, else in this strip, scaled with the slide; Reveal's corner arrows would cover the page number */
+:root{--deck-dock-top:1043;--deck-dock-bottom:1077}
+.deck-toolbar{top:auto;bottom:4px;right:auto;left:50%;transform:translateX(-50%)}
 .reveal .controls{display:none!important}
 
 /* ---- Fonts: ask for every face at first paint (a hidden glyph in each), so a slide shown later

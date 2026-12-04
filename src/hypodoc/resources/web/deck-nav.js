@@ -16,6 +16,13 @@
   const deck = window.Reveal;
   const slidesRoot = document.querySelector('.reveal .slides');
   if (!deck || !slidesRoot || document.querySelector('.deck-toolbar')) return;
+  // A theme may dock the toolbar on the slide (--deck-dock-top, see Dock below). A docked toolbar needs the
+  // canvas, so narrow screens keep the paged, letterboxed view instead of Reveal's scroll view, where slides
+  // would scroll under it. Leaving the scroll view Reveal entered on load rebuilds the slides from their HTML,
+  // so the navigation starts once that is done and reads the new slide elements.
+  const docked = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--deck-dock-top')) >= 0;
+  const boot = () => {
+  if (docked) deck.configure({ scrollActivationWidth: 0 });
   const config = (window.HypoDeckConfig && window.HypoDeckConfig.nav) || {};
   const english = (document.documentElement.lang || '').startsWith('en');
   const T = english ? {
@@ -495,13 +502,50 @@
     const fragments = deck.availableFragments();
     prevBtn.disabled = now === 0 && !fragments.prev;
     nextBtn.disabled = now === total - 1 && !fragments.next;
+    dock();
   };
-  ['slidechanged', 'ready', 'fragmentshown', 'fragmenthidden'].forEach(name => deck.on(name, sync));
+
+  // ---- Dock ----------------------------------------------------------------
+  // A theme may name a strip of the slide canvas the toolbar sits in, in canvas pixels from the top
+  // (--deck-dock-top / --deck-dock-bottom; tech: below the footline). The toolbar then follows the slide:
+  // in the letterbox below the canvas when that has room for it at full size, otherwise in the strip,
+  // scaled down to its height. Either way it never covers the slide's text, whatever the screen size.
+  const dock = () => {
+    const css = getComputedStyle(document.documentElement);
+    const top = parseFloat(css.getPropertyValue('--deck-dock-top'));
+    const bottom = parseFloat(css.getPropertyValue('--deck-dock-bottom'));
+    if (!(top < bottom)) return;
+    const box = slidesRoot.getBoundingClientRect();
+    const scale = box.height / (deck.getConfig().height || 1080);
+    const w = toolbar.offsetWidth, h = toolbar.offsetHeight;
+    if (!w || !h) return;
+    const gap = window.innerHeight - box.bottom;
+    let s, y;
+    if (gap >= h + 12) {
+      s = 1; y = box.bottom + (gap - h) / 2;
+    } else {
+      const room = (bottom - top) * scale;
+      s = Math.min(1, room / h); y = box.top + top * scale + (room - h * s) / 2;
+    }
+    s = Math.min(s, (window.innerWidth - 16) / w);
+    Object.assign(toolbar.style, { top: `${y}px`, bottom: 'auto', left: '50%', right: 'auto',
+      transformOrigin: '50% 0', transform: `translateX(-50%) scale(${s})` });
+  };
+  deck.on('resize', dock);
+  window.addEventListener('resize', dock);
+  if (document.fonts) document.fonts.ready.then(dock);
+  ['slidechanged', 'fragmentshown', 'fragmenthidden'].forEach(name => deck.on(name, sync));
 
   document.body.append(toolbar, progress, tip, toc, help);
   document.body.classList.add('deck-nav-ready');
   if (config.motion === false) document.body.classList.add('deck-nav-still');
   syncTheme();
   syncFullscreen();
+  dock();
   if (deck.isReady()) sync();
+  else deck.on('ready', sync);
+  };
+  // Reveal enters the scroll view while it initialises; with the width at 0 it never enters it again.
+  if (!docked || deck.isReady()) boot();
+  else deck.on('ready', boot);
 })();

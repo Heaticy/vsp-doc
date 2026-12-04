@@ -82,7 +82,7 @@ def test_font_subsets_cover_the_page(tmp_path):
         pytest.skip("Latin Modern or Noto Sans CJK SC is not installed")
     (tmp_path / "app.js").write_text("label = '跳页 ✗'", encoding="utf-8")
     index = tmp_path / "index.html"
-    index.write_text('<html><body><p>组合逻辑 ≥ ⊕ α “引号” …</p><code>x·y</code>'
+    index.write_text('<html><body><p>组合逻辑 ≥ ⊕ α “引号” … a ⋅ b</p><code>x·y</code>'
                      '<script src="app.js"></script></body></html>', encoding="utf-8")
     assert web_fonts.subset_fonts(index) == set()
     css = (tmp_path / "fonts/fonts.css").read_text(encoding="utf-8")
@@ -91,3 +91,23 @@ def test_font_subsets_cover_the_page(tmp_path):
         assert (tmp_path / f"fonts/{stem}.woff2").is_file() and f"{stem}.woff2" in css
     assert "U+8DF3" in css.upper()  # 跳, from the script
     assert all((tmp_path / "fonts" / name).is_file() for name in web_fonts.LICENSES)
+
+
+@pytest.mark.skipif(shutil.which("xelatex") is None or shutil.which("pdftocairo") is None,
+                    reason="xelatex and pdftocairo are required")
+def test_external_diagram_preamble_extends_the_tech_one(runner, cli_app, tmp_path):
+    theme = tmp_path / "course"
+    (theme / "web").mkdir(parents=True)
+    (theme / "theme.json").write_text(json.dumps({"base": "tech"}))
+    (theme / "theme.tex").write_text("% bridge")
+    # TechInk comes from the tech preamble; the theme only adds an alias for it
+    (theme / "web/diagram-preamble.tex").write_text("\\colorlet{CourseInk}{TechInk}\n")
+    source = tmp_path / "deck.md"
+    source.write_text("---\nprofile: beamer\ntheme: ./course\n---\n\n### Diagram\n\n```{=latex}\n"
+                      "\\begin{tikzpicture}\\draw[CourseInk] (0,0) -- (1,1);\\end{tikzpicture}\n```\n",
+                      encoding="utf-8")
+    out = tmp_path / "out"
+    result = runner.invoke(cli_app, ["build", str(source), "--format", "html", "-o", str(out), "--json"])
+    assert result.exit_code == 0, result.output
+    html = (out / "index.html").read_text(encoding="utf-8")
+    assert '<img class="hypo-tikz"' in html and "hypo-tikz-source" not in html

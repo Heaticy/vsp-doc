@@ -825,13 +825,15 @@ class HtmlRenderer:
 
     # ---- TikZ → SVG -----------------------------------------------------------
     def diagram(self, code: str) -> str:
-        preamble = _DEFAULT_TIKZ_PREAMBLE
+        # A theme's web/diagram-preamble.tex replaces the default preamble; over a built-in web pack it is
+        # appended to the pack's, as the theme's other web files layer over the pack.
         theme_preamble = safe_theme_path(self.ctx.theme_dir, "web/diagram-preamble.tex") if self.ctx.theme_dir else None
         pack_preamble = self.ctx.pack_dir / "diagram-preamble.tex" if self.ctx.pack_dir else None
+        preamble = (pack_preamble.read_text(encoding="utf-8")
+                    if pack_preamble is not None and pack_preamble.is_file() else _DEFAULT_TIKZ_PREAMBLE)
         if theme_preamble is not None and theme_preamble.is_file():
-            preamble = theme_preamble.read_text(encoding="utf-8")
-        elif pack_preamble is not None and pack_preamble.is_file():
-            preamble = pack_preamble.read_text(encoding="utf-8")
+            extra = theme_preamble.read_text(encoding="utf-8")
+            preamble = preamble + "\n" + extra if pack_preamble is not None and pack_preamble.is_file() else extra
         if shutil.which("xelatex") is None or shutil.which("pdftocairo") is None:
             self.ctx.warn("TIKZ_UNAVAILABLE", "xelatex/pdftocairo not found; TikZ shown as source.")
             return '<pre class="hypo-tikz-source"><code>' + escape(code) + "</code></pre>"

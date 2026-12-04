@@ -30,8 +30,11 @@ import subprocess
 
 STYLESHEET = "fonts/fonts.css"
 ASCII = frozenset(range(0x20, 0x7F))
-# Characters the tech PDF sets in the CJK face although Latin Modern Sans has them (xeCJK's middle dot).
-CJK_PUNCTUATION = frozenset((0xB7,))
+# Characters the tech PDF sets in the CJK face although Latin Modern Sans has them (xeCJK's middle dot), and
+# the dot operator, which the PDF prints as that middle dot.
+CJK_PUNCTUATION = frozenset((0xB7, 0x22C5))
+# Characters none of the faces has, drawn with another character's glyph, as the PDF does (\cdot → ·).
+ALIASES = {0x22C5: 0xB7}
 CJK_EXTRA = frozenset((*range(0x3000, 0x3040), *range(0xFF00, 0xFFF0)))
 BALLOT_X = 0x2717
 SANS = '"HypoDoc LM Sans","HypoDoc Symbols","HypoDoc Noto Sans SC"'
@@ -118,6 +121,13 @@ def _subset(font, codepoints: set[int], output: Path) -> set[int]:
     options.hinting = False
     options.desubroutinize = True
     options.notdef_outline = True
+    for alias, target in ALIASES.items():
+        if alias not in codepoints:
+            continue
+        for table in font["cmap"].tables:
+            if table.isUnicode() and target in table.cmap and alias not in table.cmap and (
+                    alias <= 0xFFFF or table.format in (12, 13)):
+                table.cmap[alias] = table.cmap[target]
     subsetter = subset.Subsetter(options)
     subsetter.populate(unicodes=codepoints)
     subsetter.subset(font)
