@@ -93,9 +93,11 @@
 \setbeamerfont{framesubtitle}{family=\sffamily,size=\small}
 % listings: the keys HypoDoc's template adds back to the listings defaults;
 % code blocks are numbered only when the source asks ({.numberLines}).
+% Columns follow the font, as in VSP-Beamer: fixed 0.5em cells squeezed
+% Latin Modern Mono's 0.525em glyphs unevenly, so code was not monospaced.
 \lstset{aboveskip=\medskipamount,belowskip=\medskipamount,xleftmargin=0pt,xrightmargin=0pt,
   framexleftmargin=0pt,framexrightmargin=0pt,framextopmargin=0pt,framexbottommargin=0pt,
-  numbers=none,columns=fixed,basewidth=0.5em}
+  numbers=none,columns=fullflexible,keepspaces=true}
 
 % ---- Fonts -----------------------------------------------------------------
 \renewcommand{\HypoApplyFonts}{%

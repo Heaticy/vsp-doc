@@ -56,6 +56,12 @@ make list   # 注释 ≥ ✓
 ### 间隔点
 
 - SI100B · EE 与 x·x xx，代码 `x·x` `xx`
+
+### 代码块
+
+```text
+xxxxxxxxxx a,b_c[0].d
+```
 """
 
 
@@ -117,6 +123,8 @@ def test_middle_dot_is_latin_modern_in_text_and_code(runner, cli_app, tmp_path):
         widths.setdefault(word, []).append(width)
     # Code: Latin Modern Mono, one column per character (the body's "x·x" comes first).
     assert widths["x·x"][-1] == pytest.approx(1.5 * widths["xx"][-1], abs=0.05)
+    # Code blocks: one advance per character whatever the character, as in VSP-Beamer.
+    assert widths["a,b_c[0].d"][-1] == pytest.approx(widths["xxxxxxxxxx"][-1], abs=0.05)
 
 
 def test_pandoc_nested_list_placed_like_tech_source(runner, cli_app, tmp_path):
