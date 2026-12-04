@@ -72,6 +72,7 @@ hypodoc audit paper.pdf --render-dir build/pages --json
 | `nature` | 自然摄影封面、浅色几何正文 |
 | `ink` | 宣纸宋体朱印，与文档主题 `ink-paper` 配套 |
 | `dark` | 深色背景，适合暗场投影 |
+| `tech` | VSP-Beamer tutorial-tech：电路标题栏、校徽与卡片；`palette: dark / light` |
 
 文档主题：`plain` `classic-readable` `course-notes` `professional-doc` `tech-minimal` `warm-handbook` `ink-paper`。
 

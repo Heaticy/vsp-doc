@@ -73,8 +73,11 @@ def build_pdf(
         selected_theme = themes_module.resolve_theme(
             source, override=theme, document_type=options.document_type
         )
-        takeover = (themes_module.takeover_settings(selected_theme)
-                    if options.document_type == "beamer" else None)
+        takeover = None
+        if options.document_type == "beamer":
+            takeover = themes_module.takeover_settings(selected_theme)
+            themes_module.theme_base(selected_theme)
+            themes_module.resolve_palette(source, selected_theme)
     except themes_module.ThemeError as exc:
         raise BuildError(str(exc)) from exc
 

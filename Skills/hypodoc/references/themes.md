@@ -51,6 +51,7 @@
   ![ink](../assets/themes/slides-ink.jpg)
 - `dark`：深色背景，适合技术分享和暗场投影。
   ![dark](../assets/themes/slides-dark.jpg)
+- `tech`：VSP-Beamer tutorial-tech，电路标题栏与卡片；`palette: dark`（默认）或 `light`。
 
 拿不准就用 `simple`；给上科大场合用 `school`。
 

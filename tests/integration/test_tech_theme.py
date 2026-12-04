@@ -1,0 +1,111 @@
+"""The tech theme renders as VSP-Beamer tutorial-tech does (requires TeX)."""
+import json
+import re
+import subprocess
+import xml.etree.ElementTree as ET
+
+import pytest
+
+from hypodoc.pdf_evidence import extract_text
+
+DECK = """---
+title: 等宽与列表
+short_title: Tech
+author: Tester
+profile: beamer
+theme: tech
+{palette}section_dividers: false
+---
+
+# 章节
+
+### 行内代码
+
+- 中文后的代码：`中 x`、`ALU_sel[0]`、`a%b{{c}}#d`
+- 符号：`A ≥ B`、`x·y`、`"q"`、`a...b -> c`，正文 ≥ ✓ ✗ ⊕ → α
+- **加粗** 与 `code` 混排
+
+```text
+make list   # 注释 ≥ ✓
+```
+
+::: note
+提示卡片。
+:::
+
+### 嵌套列表
+
+- 第一行
+- 第二行
+    - 子项
+- 第三行
+
+### 嵌套列表（原生）
+
+```{{=latex}}
+\\begin{{itemize}}
+\\item 第一行
+\\item 第二行
+  \\begin{{itemize}}
+  \\item 子项
+  \\end{{itemize}}
+\\item 第三行
+\\end{{itemize}}
+```
+"""
+
+
+def build(runner, cli_app, tmp_path, palette=None):
+    source = tmp_path / f"deck-{palette or 'default'}.md"
+    source.write_text(DECK.format(palette=f"palette: {palette}\n" if palette else ""), encoding="utf-8")
+    result = runner.invoke(cli_app, ["build", str(source), "--strict", "--json"])
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.stdout)
+    assert not [d for d in report["diagnostics"] if d["code"] in {"LAYOUT_OVERFLOW", "MISSING_GLYPH"}], report
+    return source.with_suffix(".pdf")
+
+
+def page_words(pdf):
+    tree = ET.fromstring(subprocess.check_output(["pdftotext", "-bbox", str(pdf), "-"], text=True))
+    pages = [n for n in tree.iter() if n.tag.endswith("}page")]
+    return [[(w.text, float(w.get("yMax"))) for w in page.iter() if w.tag.endswith("}word")] for page in pages]
+
+
+def background(pdf, page):
+    """Mean grey level (0-255) of a page corner, read from pdftoppm's PGM."""
+    pgm = subprocess.check_output(["pdftoppm", "-f", str(page), "-l", str(page), "-gray", "-scale-to", "64", str(pdf)])
+    header = re.match(rb"P5\s+(\d+)\s+(\d+)\s+255\s", pgm)
+    width = int(header[1])
+    pixels = pgm[header.end():]
+    return sum(pixels[row * width + col] for row in range(20, 30) for col in range(2, 6)) / 40
+
+
+def test_tech_uses_only_its_three_faces_and_keeps_code_spacing(runner, cli_app, tmp_path):
+    pdf = build(runner, cli_app, tmp_path)
+    fonts = subprocess.check_output(["pdffonts", str(pdf)], text=True).splitlines()[2:]
+    names = {line.split()[0].split("+", 1)[-1] for line in fonts}
+    allowed = re.compile(r"(LMSans\d+-(Regular|Bold|Oblique)|LMMono\d+-Regular|NotoSansCJK\w*-(Regular|Bold))(-Identity-H)?")
+    assert names and all(allowed.fullmatch(name) for name in names), names
+    text = re.sub(r"[ \t]+", " ", extract_text(pdf))
+    # xeCJK used to drop the space after a Chinese character in inline code.
+    assert "中 x" in text
+    assert "ALU_sel[0]" in text and "a%b{c}#d" in text
+
+
+def test_pandoc_nested_list_spaced_like_tech_source(runner, cli_app, tmp_path):
+    pages = page_words(build(runner, cli_app, tmp_path))
+
+    def baselines(words):
+        return [y for word, y in words if word in {"第一行", "第二行", "子项", "第三行"}]
+
+    pandoc = next(baselines(p) for p in pages if any(w == "嵌套列表" for w, _ in p))
+    native = next(baselines(p) for p in pages if any("原生" in w for w, _ in p))
+    assert len(pandoc) == 4
+    assert pandoc == pytest.approx(native, abs=0.05)
+
+
+def test_palette_switches_the_canvas(runner, cli_app, tmp_path):
+    dark = build(runner, cli_app, tmp_path)
+    light = build(runner, cli_app, tmp_path, "light")
+    assert background(dark, 2) < 40
+    assert background(light, 2) > 200

@@ -1,0 +1,225 @@
+% tech — VSP-Beamer tutorial-tech on HypoDoc's semantic layer.
+% The look is the vendored VSP-Beamer theme itself (tech/beamerthemeVSP.sty and
+% tech/beamerthemetutorial-tech.sty, loaded unchanged with \usetheme): canvas,
+% title band with circuit traces and crest, eyebrow, footline, cover, section
+% and end pages, lists, cards, callouts and code colours. This file only
+%   - picks the variant from the frontmatter palette (dark or light),
+%   - takes back what HypoDoc's slide template sets before any theme
+%     (leading, list and frame glue, font sizes, listings keys), so pages lay
+%     out as tutorial-tech does under plain beamer,
+%   - maps HypoDoc's hooks onto tech: cover (speaker block with an optional
+%     email line), section pages, closing page, semantic blocks, tables,
+%   - sets the fonts: Latin Modern Sans 10 and Latin Modern Mono 10 for Latin
+%     text, Noto Sans CJK SC for Chinese (code included), Regular and Bold
+%     only; math letters, digits and operators come from the same faces.
+\makeatletter
+\edef\input@path{\input@path{\HypoResourceDir/tech/}}
+\providecommand{\HypoPalette}{dark}
+\ifdefstring{\HypoPalette}{light}{\def\VSPtechvariant{light}}{%
+  \ifdefstring{\HypoPalette}{dark}{\def\VSPtechvariant{dark}}{%
+    \PackageError{hypodoc-tech}{palette must be dark or light}{}}}
+\usetheme{tutorial-tech}
+
+% ---- Take back HypoDoc's template defaults ---------------------------------
+% Leading, list glue, the [t] frame glue and the frame-title tail glue as
+% beamer has them (semantics.tex tightens them for the other themes).
+\linespread{1}
+\renewcommand\beamer@usebeamerfont[1]{%
+  \csname beamer@thmfinherits@#1\endcsname
+  \csname beamer@thmfsize@#1\endcsname
+  \csname beamer@thmfshape@#1\endcsname
+  \csname beamer@thmfseries@#1\endcsname
+  \csname beamer@thmffamily@#1\endcsname
+  \selectfont}
+\define@key{beamerframe}{t}[true]{%
+  \beamer@frametopskip=.2cm plus .5\paperheight\relax
+  \beamer@framebottomskip=0pt plus 1fill\relax
+  \beamer@frametopskipautobreak=\beamer@frametopskip\relax
+  \beamer@framebottomskipautobreak=\beamer@framebottomskip\relax}
+\expandafter\patchcmd\csname endbeamer@frameslide\endcsname
+  {\vskip\z@}{\vskip0.25em}{}{\PackageError{hypodoc-tech}{could not restore the frame title glue}{}}
+\def\@listi{\leftmargin\leftmargini
+            \topsep 3\p@ \@plus2\p@ \@minus2.5\p@
+            \parsep 0\p@
+            \itemsep3\p@ \@plus2\p@ \@minus3\p@}
+\let\@listI\@listi
+\renewcommand{\tightlist}{}
+% Inline code at the size of the text around it, as \texttt in tech; code
+% blocks keep tech's listings size (\vspcodefont). Pandoc writes inline code
+% as \passthrough{\lstinline!...!} with \_ \% \{ ... escapes, so the code is
+% read as an argument first; xeCJK's listings support then drops a space
+% token that follows a Chinese character ("中文 code" came out "中文code").
+% A control space survives, so the spaces of the argument become one.
+\ExplSyntaxOn
+\tl_new:N \l__hypo_tech_code_tl
+\RenewDocumentCommand \passthrough { m }
+  {
+    \group_begin:
+    \lstset { basicstyle = \ttfamily }
+    \tl_set:Nn \l__hypo_tech_code_tl {#1}
+    \tl_replace_all:Nnn \l__hypo_tech_code_tl { ~ } { \  }
+    \tl_use:N \l__hypo_tech_code_tl
+    \group_end:
+  }
+\ExplSyntaxOff
+\setbeamerfont{itemize/enumerate subbody}{size=\small}
+% A nested list in tech sources follows its item text on the next line, so
+% the paragraph ends inside the nested \itemize after its smaller font is
+% selected and the item line is spaced with that \baselineskip (1 pt less
+% at \small). Pandoc puts a blank line before a nested list; join the item
+% line back to the previous line the way the tech render does.
+% The join runs before beamer's \itemize, whose colour switch would put a
+% whatsit after the line.
+\def\Hypo@techsublistjoin#1{%
+  \ifvmode\ifnum\lastnodetype=1 \ifnum#1>1
+    \begingroup
+      \ifnum#1=2 \def\Hypo@pref{sub}\else\def\Hypo@pref{subsub}\fi
+      \usebeamerfont{itemize/enumerate \Hypo@pref body}%
+      \global\dimen1=\baselineskip
+    \endgroup
+    \dimen@=\dimexpr\baselineskip-\dimen1\relax
+    \ifdim\dimen@>\z@
+      \setbox\z@\lastbox
+      \skip@=\lastskip\unskip
+      \vskip\dimexpr\skip@-\dimen@\relax
+      \nointerlineskip\box\z@
+    \fi
+  \fi\fi\fi}
+\AtBeginEnvironment{itemize}{\expandafter\Hypo@techsublistjoin\expandafter{\the\numexpr\@itemdepth+1}}
+\AtBeginEnvironment{enumerate}{\expandafter\Hypo@techsublistjoin\expandafter{\the\numexpr\@enumdepth+1}}
+\setbeamerfont{block body}{size=\vspbodyfont}
+\setbeamerfont{framesubtitle}{family=\sffamily,size=\small}
+% listings: the keys HypoDoc's template adds back to the listings defaults;
+% code blocks are numbered only when the source asks ({.numberLines}).
+\lstset{aboveskip=\medskipamount,belowskip=\medskipamount,xleftmargin=0pt,xrightmargin=0pt,
+  framexleftmargin=0pt,framexrightmargin=0pt,framextopmargin=0pt,framexbottommargin=0pt,
+  numbers=none,columns=fixed,basewidth=0.5em}
+
+% ---- Fonts -----------------------------------------------------------------
+\renewcommand{\HypoApplyFonts}{%
+  \setmainfont{lmsans10}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,
+    ItalicFont=*-oblique,BoldItalicFont=*-boldoblique]%
+  \setsansfont{lmsans10}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,
+    ItalicFont=*-oblique,BoldItalicFont=*-boldoblique]%
+  % Latin Modern Mono 10 has no bold: bold code stays Regular (the browser
+  % deck does the same) and italic code is the Regular face slanted.
+  \setmonofont{lmmono10}[Extension=.otf,UprightFont=*-regular,BoldFont=*-regular,
+    ItalicFont=*-regular,BoldItalicFont=*-regular,
+    ItalicFeatures={FakeSlant=0.18},BoldItalicFeatures={FakeSlant=0.18}]%
+  \setCJKmainfont{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Bold},AutoFakeSlant=0.18]%
+  \setCJKsansfont{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC Bold},AutoFakeSlant=0.18]%
+  \setCJKmonofont{Noto Sans CJK SC}[BoldFont={Noto Sans CJK SC},AutoFakeSlant=0.18]%
+  % Sans math in the text faces: letters, digits and operators from Latin
+  % Modern Sans, symbols Latin Modern Sans lacks from Noto Sans CJK SC;
+  % Latin Modern Math only supplies the layout parameters.
+  \setmathfont{latinmodern-math.otf}%
+  \setmathfont{lmsans10-regular.otf}[range={up/{Latin,latin,num},"21-"7E,"D7,"F7,"2190-"2193,"2212}]%
+  \setmathfont{lmsans10-oblique.otf}[range={it/{Latin,latin}->up}]%
+  \setmathfont{lmsans10-bold.otf}[range={bfup/{Latin,latin,num}->up}]%
+  \setmathfont{Noto Sans CJK SC}[range={"2194-"2199,"2200-"2211,"2213-"22FF}]%
+  % unicode-math types "-" as U+2212 from the main math font; follow the
+  % range. \cdot (U+22C5) is in none of the faces: it is the middle dot.
+  \AtBeginDocument{\Umathcodenum`\-=\Umathcodenum"2212\relax
+    \Umathcharnumdef\cdot=\numexpr\Umathcodenum`+-"2B+"B7\relax
+    \Umathcodenum"22C5=\cdot}%
+  \typeout{HYPODOC-FONT: body=Latin Modern Sans/Noto Sans CJK SC; mono=Latin Modern Mono; math=sans}}
+
+% ---- Characters Latin Modern lacks -------------------------------------------
+% xeCJK sends a character to the Latin face unless its class says CJK, and
+% Latin Modern Sans and Mono stop at Latin, a few arrows and punctuation: Greek
+% and Cyrillic letters, arrows, maths operators, geometric shapes, dingbats
+% (≥, ✓, ①) printed nothing. These ranges hold what Noto Sans CJK SC Regular
+% and Bold draw but Latin Modern Sans (Regular, Bold, Oblique) or Mono does not,
+% so text and code take them from Noto Sans CJK SC.
+\xeCJKDeclareCharClass{CJK}{"3B1->"451,"1E3E->"1E3F,"2002->"2003,"2012,"2015,"2025,"2027,
+  "2032->"2035,"203C,"2042,"2047->"2051,"2074,"20DD->"2100,"2105->"2113,"2121->"2122,"212B,
+  "2135->"217B,"2194->"2211,"2213,"221D,"221F->"2220,"2223->"22EF,"2305->"2318,"23B0->"23DB,
+  "2460->"25E5,"25EF->"2669,"266B->"26A0,"26BD->"27A1,"2934->"2E3B}
+% ✗ (U+2717) is in none of the three faces: drawn as two strokes at the
+% weight of Noto's ✓, the way the browser deck draws it.
+\RequirePackage{newunicodechar}
+\newunicodechar{✗}{\Hypo@techballotx}
+\DeclareRobustCommand{\Hypo@techballotx}{\mbox{\tikz[baseline=0pt,x=1em,y=1em,line cap=round,line width=0.085em]
+  {\useasboundingbox (0,-0.08) rectangle (0.84,0.76);
+   \draw[color=.] (0.17,0.02) -- (0.67,0.62) (0.17,0.62) -- (0.67,0.02);}}}
+% Code keeps one face: in \ttfamily text (inline code, listings) the middle
+% dot, quotes, dashes and ellipsis are Latin Modern Mono's, not xeCJK's
+% full-width CJK punctuation, so columns line up and quotes do not gain a
+% wide gap; Chinese and full-width punctuation stay Noto Sans CJK SC.
+\newcommand{\Hypo@techcodepunct}{%
+  \@for\Hypo@c:={"B7,"2013,"2014,"2018,"2019,"201C,"201D,"2026}\do{\XeTeXcharclass\Hypo@c=\z@}}
+\AddToHook{ttfamily}{\Hypo@techcodepunct}
+
+% ---- Colours ---------------------------------------------------------------
+\colorlet{ThemeAccent}{TechAccent}
+\colorlet{ThemeInk}{TechInk}
+\colorlet{ThemePaper}{TechBg}
+\colorlet{ThemeMuted}{TechMuted}
+\colorlet{HypoColornote}{TechAccent}
+\colorlet{HypoColorobjective}{TechGreen}
+\colorlet{HypoColortip}{TechGreen}
+\colorlet{HypoColorwarning}{TechLilac}
+\colorlet{HypoColortask}{TechBlue}
+\colorlet{HypoColorsummary}{TechViolet}
+\colorlet{HypoColoranswer}{TechGreen}
+\colorlet{HypoColorsolution}{TechViolet}
+\colorlet{HypoTableHead}{TechPanelHi}
+\colorlet{HypoTableHeadFg}{TechInk}
+\colorlet{HypoTableRowHead}{TechBgLift}
+\colorlet{HypoTableStripe}{TechBgLift}
+\SetTblrStyle{hline}{fg=TechLine}
+
+% ---- Semantic blocks: the tech callout card --------------------------------
+% vsp@techbox is the whole card, its spacing included: its `before skip`
+% replaces HypoDoc's hypo/before, so blocks sit where tech puts them.
+\tcbset{
+  hypo/block/.style={vsp@techbox=HypoBlockColor,title=\HypoBlockTitle},
+  hypo/run-in/.style={},
+}
+
+% ---- Cover: the tech title page, empty rows left out -----------------------
+% Rows: SPEAKER label (\vsp@speakerlabel; a theme built on tech may empty it),
+% author, institute, email (frontmatter `email`), date.
+\providecommand{\HypoEmail}{}
+\newcommand{\Hypo@techrow}[3]{\HypoIfNonEmpty{#3}{#1{#2#3\par}}{}}
+\setbeamertemplate{title page}{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[TechBg] (current page.south west) rectangle (current page.north east);
+    \node[inner sep=0pt] at (current page.center)
+      {\includegraphics[width=\paperwidth,height=\paperheight]{\vsp@techart{cover}}};
+    \node[anchor=north west,inner sep=0pt,text width=92mm,align=flush left]
+      at ([xshift=12mm,yshift=-8mm]current page.north west) {%
+      \setlength{\parskip}{0pt}%
+      \includegraphics[height=9.8mm]{\VSPasset{\vsp@techname}}\par
+      \vskip5mm
+      {\usebeamerfont{title}\color{TechInk}\vsp@displaywrap\inserttitle\par}%
+      \HypoIfSubtitle{\vskip3mm
+        {\usebeamerfont{subtitle}\color{TechAccent}\vsp@displaywrap\insertsubtitle\par}}{}%
+      \vskip7mm
+      \HypoIfNonEmpty{\insertauthor}{%
+        \HypoIfNonEmpty{\vsp@speakerlabel}{%
+          {\sffamily\fontsize{7}{9}\selectfont\bfseries\color{TechDim}\MakeUppercase{\vsp@speakerlabel}\par}\vskip.8mm}{}%
+        {\sffamily\bfseries\fontsize{10.5}{13}\selectfont\color{TechInk}\insertauthor\par}\vskip1mm}{}%
+      \Hypo@techrow{\sffamily\fontsize{8}{11}\selectfont\color{TechMuted}}{}{\insertinstitute}%
+      \HypoIfNonEmpty{\insertinstitute}{\vskip1mm}{}%
+      \Hypo@techrow{\sffamily\fontsize{8}{11}\selectfont\color{TechMuted}}{}{\HypoEmail}%
+      \HypoIfNonEmpty{\HypoEmail}{\vskip1mm}{}%
+      {\sffamily\fontsize{8}{11}\selectfont\color{TechMuted}\insertdate\par}};
+  \end{tikzpicture}}
+
+% ---- Page hooks ------------------------------------------------------------
+% Footline: short title | short subtitle (the subtitle unless the frontmatter
+% gives short_subtitle) ... page; no bar when there is no subtitle.
+% \HypoHideFootline drops it from the current frame (a full-page component
+% drawn over the frame, such as an end page inside the body).
+\VSPsetupfootline{\insertshorttitle}{\insertshortsubtitle}{}
+\AtBeginDocument{\ifx\beamer@shortsubtitle\@empty\def\vsp@footmid{}\fi}
+\expandafter\let\expandafter\Hypo@techfootline\csname beamer@@tmpl@footline\endcsname
+\newif\ifHypo@nofootline
+\newcommand{\HypoHideFootline}{\global\Hypo@nofootlinetrue}
+\setbeamertemplate{footline}{\ifHypo@nofootline\global\Hypo@nofootlinefalse\else\Hypo@techfootline\fi}
+\renewcommand{\HypoTitlePage}{\VSPtitleframe}
+\renewcommand{\HypoSectionPage}{\begin{frame}[plain,noframenumbering]\sectionpage\end{frame}}
+\renewcommand{\HypoSubsectionPage}{\VSPsectionframe{\insertsubsectionhead}{\insertsectionhead}}
+\renewcommand{\HypoClosingPage}[1]{\VSPendframe{#1}}
+\makeatother

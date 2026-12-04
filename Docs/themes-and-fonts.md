@@ -87,6 +87,19 @@ uv run hypodoc convert Examples/external-theme/slides.md -o build/external-theme
 
 接管模式下只有 `theme.json`、`theme.tex` 与 `files` 声明的文件进入资源快照。`theme.json` 字段写错（未知块名、不存在的目录、非法环境名）时构建直接失败。
 
+### 叠加在内置主题上：`base`
+
+外部主题只想换课程名、页脚或校徽、其余沿用某个内置主题时，在 `theme.json` 写 `{"base": "tech"}`（值为任一内置幻灯片主题），同目录仍放 `theme.tex`。构建先加载内置主题，再加载外部主题的 `theme.tex`；内置主题的资源和外部主题目录一起进入快照。`base` 不能与 `document_class` 同用。
+
+## tech 主题
+
+`theme: tech` 是 VSP-Beamer `tutorial-tech` 的 HypoDoc 版：PDF 直接加载随包的 `beamerthemetutorial-tech.sty` 与 `beamerthemeVSP.sty`，标题栏、电路装饰、校徽、页脚、卡片与参考 PDF 一致。frontmatter 的 `palette: dark`（默认）或 `palette: light` 选择深浅两版；其他主题写 `palette` 会报错。
+
+- 字体：西文 Latin Modern Sans，等宽 Latin Modern Mono，中文 Noto Sans CJK SC，只用 Regular 与 Bold。Latin Modern 缺的符号（≥、⊕、→、希腊字母等）交给 Noto Sans CJK SC；三者都没有的 ✗ 用线条画出。
+- 页脚为「短标题 | 短副标题 …… 页码」，取 `short_title`、`short_subtitle`（缺省用 `title`、`subtitle`）；封面可显示 `email`。
+- 行内代码与正文同号，中文与代码之间的空格保留；代码块用 tech 的 listings 字号。
+- 语义块画成 tech 的卡片，颜色随块种类。
+
 ## 双目标语义构件接口
 
 外部主题可在 `theme.tex` 旁放 `components.json`，在 `web/` 放网页样式、字体、图案和 `widgets/`。HypoDoc 负责解析 Pandoc 原生 div/span、分发目标与复制资源；主题负责构件名称、版面和视觉。没有 `components.json`、也没写目标显隐块的旧文档走原来的 PDF 路径。

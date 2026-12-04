@@ -1,0 +1,262 @@
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{beamerthemetutorial-tech}[2026/11/27 v0.3.1 VSP tutorial tech]
+
+% Tech tutorial style: the SI100B circuit look (vsplab.cn/courses/si100b/slides)
+% as a VSP layer. Near-black blue canvas (dark) or light grey (light), a title
+% band with PCB traces and the shared vector school logo, blue-violet accents,
+% Latin Modern / Noto Sans CJK SC typography, cards for figures and callouts.
+% Circuit artwork is pre-rendered per variant in shared-assets/tech/. The
+% entries tutorial-tech-dark and tutorial-tech-light set \VSPtechvariant before
+% loading this layer.
+\providecommand{\VSPtechvariant}{dark}
+\RequirePackage[red,tutorial,sectionpages]{beamerthemeVSP}
+\tcbuselibrary{skins}
+\usetikzlibrary{fadings,calc}
+
+% ---- Palette ---------------------------------------------------------------
+\ifdefstring{\VSPtechvariant}{light}{%
+  \definecolor{TechBg}{HTML}{E9ECF1}\definecolor{TechBgLift}{HTML}{F1F3F6}
+  \definecolor{TechBand}{HTML}{F6F7F9}\definecolor{TechPanel}{HTML}{FFFFFF}
+  \definecolor{TechPanelTop}{HTML}{FFFFFF}\definecolor{TechPanelHi}{HTML}{E8EDF7}
+  \definecolor{TechLine}{HTML}{CBD2DE}\definecolor{TechShadow}{HTML}{1A2440}
+  \definecolor{TechInk}{HTML}{1A2030}\definecolor{TechMuted}{HTML}{545E72}
+  \definecolor{TechDim}{HTML}{8790A2}\definecolor{TechAccent}{HTML}{2353D6}
+  \definecolor{TechBlue}{HTML}{2353D6}\definecolor{TechCyan}{HTML}{1F6FE0}
+  \definecolor{TechViolet}{HTML}{6E3FDB}\definecolor{TechLilac}{HTML}{5F33C8}
+  \definecolor{TechGreen}{HTML}{0E8F64}
+  \def\vsp@techglow{0.10}\def\vsp@techshadow{0.10}\def\vsp@techheadmix{10}
+  \def\vsp@techcrest{ShanghaiTech_Logo.pdf}
+  \def\vsp@techname{ShanghaiTech_Name.pdf}}{%
+  \definecolor{TechBg}{HTML}{0A0E17}\definecolor{TechBgLift}{HTML}{0F1522}
+  \definecolor{TechBand}{HTML}{111929}\definecolor{TechPanel}{HTML}{151C2B}
+  \definecolor{TechPanelTop}{HTML}{182134}\definecolor{TechPanelHi}{HTML}{1C2538}
+  \definecolor{TechLine}{HTML}{2A3550}\definecolor{TechShadow}{HTML}{000000}
+  \definecolor{TechInk}{HTML}{E8ECF4}\definecolor{TechMuted}{HTML}{98A2B6}
+  \definecolor{TechDim}{HTML}{5F6A80}\definecolor{TechAccent}{HTML}{82AAFF}
+  \definecolor{TechBlue}{HTML}{4F8CFF}\definecolor{TechCyan}{HTML}{7CC4FF}
+  \definecolor{TechViolet}{HTML}{9A6BFF}\definecolor{TechLilac}{HTML}{C3A6FF}
+  \definecolor{TechGreen}{HTML}{6EE7B7}
+  \def\vsp@techglow{0.24}\def\vsp@techshadow{0.45}\def\vsp@techheadmix{16}
+  \def\vsp@techcrest{ShanghaiTech_Logo_White.pdf}
+  \def\vsp@techname{ShanghaiTech_Name_White.pdf}}
+\newcommand{\vsp@techart}[1]{\VSPasset{tech-\VSPtechvariant-#1.pdf}}
+
+\colorlet{VSPPrimary}{TechBlue}
+\colorlet{VSPAccent}{TechAccent}
+\colorlet{VSPSoft}{TechPanelHi}
+\colorlet{VSPText}{TechInk}
+\colorlet{VSPMuted}{TechMuted}
+\colorlet{VSPCodeBackground}{TechPanel}
+\colorlet{VSPCalloutDefault}{TechAccent}
+\colorlet{VSPCalloutBlue}{TechBlue}
+\colorlet{VSPCalloutRed}{TechLilac}
+\colorlet{VSPCalloutGreen}{TechGreen}
+\colorlet{VSPCalloutPurple}{TechViolet}
+\colorlet{VSPCalloutYellow}{TechCyan}
+\colorlet{VSPCalloutBlack}{TechMuted}
+
+% ---- Type ------------------------------------------------------------------
+% Align with the repository font system: Latin Modern Sans + Noto Sans CJK SC.
+\mode<presentation>
+\renewcommand{\familydefault}{\sfdefault}
+\setbeamercolor{normal text}{fg=TechInk,bg=TechBg}
+\setbeamercolor{background canvas}{bg=TechBg}
+\setbeamercolor{structure}{fg=TechAccent}
+\setbeamercolor{alerted text}{fg=TechLilac}
+\setbeamercolor{frametitle}{fg=TechInk,bg=TechBand}
+\setbeamercolor{caption name}{fg=TechAccent}
+\setbeamercolor{caption}{fg=TechMuted}
+\setbeamerfont{normal text}{family=\sffamily}
+\setbeamerfont{title}{family=\sffamily,series=\bfseries,size=\fontsize{20}{26}\selectfont}
+\setbeamerfont{subtitle}{family=\sffamily,series=\mdseries,size=\fontsize{10.5}{14}\selectfont}
+\setbeamerfont{frametitle}{family=\sffamily,series=\bfseries,size=\vspheadingfont}
+\setbeamerfont{section title}{family=\sffamily,series=\bfseries,size=\fontsize{21}{27}\selectfont}
+\setbeamerfont{end title}{family=\sffamily,series=\bfseries,size=\fontsize{26}{32}\selectfont}
+\AtBeginDocument{\sffamily}
+\setbeamersize{text margin left=7.2mm,text margin right=7.2mm}
+\lstset{basicstyle=\ttfamily\vspcodefont\color{TechInk},backgroundcolor=\color{TechPanel},
+  keywordstyle=\color{TechAccent},ndkeywordstyle=\color{TechViolet},stringstyle=\color{TechLilac},
+  commentstyle=\color{TechDim},rulecolor=\color{TechLine},frame=single,framerule=.4pt}
+
+\newcommand{\vsp@techtwo}[1]{\ifnum#1<10 0\fi\number#1}
+
+% ---- Cards -----------------------------------------------------------------
+% Soft shadow, vertical panel shade and a hairline: cards sit above the page.
+\newcommand{\vsp@techcard}[3]{%
+  \begin{pgfinterruptboundingbox}
+  \foreach \s in {0.25,0.7,1.2,1.8}{%
+    \fill[TechShadow,opacity=\vsp@techshadow/4,rounded corners=#3+\s mm]
+      ($(#1)+(-\s mm,-\s mm-0.6mm)$) rectangle ($(#2)+(\s mm,\s mm-1.0mm)$);}
+  \end{pgfinterruptboundingbox}
+  \shade[rounded corners=#3,top color=TechPanelTop,bottom color=TechPanel] (#1) rectangle (#2);
+  \draw[TechLine,line width=0.5pt,rounded corners=#3] (#1) rectangle (#2);}
+
+% ---- Canvas, title band and footline ---------------------------------------
+\newlength{\vsp@techband}\setlength{\vsp@techband}{12.6mm}
+\pgfdeclarehorizontalshading{vsp@techedge}{1bp}{%
+  color(0bp)=(TechBlue);color(50bp)=(TechBlue!50!TechViolet);color(100bp)=(TechViolet)}
+\setbeamertemplate{background}{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \coordinate (bl) at ([yshift=-\vsp@techband]current page.north west);
+    \coordinate (br) at ([yshift=-\vsp@techband]current page.north east);
+    \foreach \s in {0.6,1.3,2.2}{%
+      \fill[TechShadow,opacity=\vsp@techshadow/5] ([yshift=-\s mm]bl) rectangle (current page.north east);}
+    \fill[TechBand] (bl) rectangle (current page.north east);
+    \node[anchor=north east,inner sep=0pt] at ([xshift=-35mm]current page.north east)
+      {\includegraphics[height=\vsp@techband]{\vsp@techart{edge}}};
+    \node[anchor=east,inner sep=0pt] at ([xshift=-7.2mm,yshift=-0.5\vsp@techband]current page.north east)
+      {\includegraphics[height=7.2mm]{\VSPasset{\vsp@techname}}};
+    \fill[TechBlue,opacity=\vsp@techglow,path fading=south] (bl) rectangle ([yshift=-1.4mm]br);
+    \shade[shading=vsp@techedge] ([yshift=-0.2mm]bl) rectangle ([yshift=0.15mm]br);
+  \end{tikzpicture}}
+
+% Eyebrow (current section) above a fixed-baseline title matching tutorial/presentation;
+% the band colour is repainted behind the title so long titles stop the traces.
+\setbeamertemplate{frametitle}{%
+  \nointerlineskip
+  \vbox to 1.48cm{\vss}%
+  \setbox0\hbox{\usebeamerfont{frametitle}\insertframetitle}%
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[TechBand] ([xshift=6.2mm,yshift=-12.3mm]current page.north west)
+      rectangle ([xshift=\dimexpr 7.2mm+\wd0+2mm\relax,yshift=-1.5mm]current page.north west);
+    \fill[TechBand,path fading=east] ([xshift=\dimexpr 7.2mm+\wd0+2mm\relax,yshift=-12.3mm]current page.north west)
+      rectangle ([xshift=\dimexpr 7.2mm+\wd0+7mm\relax,yshift=-1.5mm]current page.north west);
+    \ifnum\c@section>0
+      \node[anchor=base west,inner sep=0pt,text=TechAccent,
+        font=\sffamily\bfseries\fontsize{6}{6.8}\selectfont]
+        at ([xshift=7.2mm,yshift=-4.6mm]current page.north west)
+        {\MakeUppercase{\insertsectionhead}};
+    \fi
+    \node[anchor=base west,inner sep=0pt,text=TechInk,font=\usebeamerfont{frametitle}]
+      at ([xshift=7.2mm,yshift=-9.9mm]current page.north west) {\insertframetitle};
+  \end{tikzpicture}%
+}
+
+\setbeamertemplate{footline}{%
+  \hbox to\paperwidth{\hskip7.2mm%
+    \vbox to8mm{\vss
+      \hbox to\dimexpr\paperwidth-14.4mm\relax{%
+        \sffamily\bfseries\fontsize{6.3}{8}\selectfont
+        {\color{TechDim}\vsp@footleft
+         \ifx\vsp@footmid\@empty\else\quad\textcolor{TechLine}{|}\quad\vsp@footmid\fi}%
+        \hfill{\color{TechDim}\insertframenumber\,/\,\inserttotalframenumber}}%
+      \vskip3.2mm}\hss}}
+
+% ---- Cover -----------------------------------------------------------------
+\setbeamertemplate{title page}{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[TechBg] (current page.south west) rectangle (current page.north east);
+    \node[inner sep=0pt] at (current page.center)
+      {\includegraphics[width=\paperwidth,height=\paperheight]{\vsp@techart{cover}}};
+    \node[anchor=north west,inner sep=0pt,text width=92mm,align=flush left]
+      at ([xshift=12mm,yshift=-8mm]current page.north west) {%
+      \setlength{\parskip}{0pt}%
+      \includegraphics[height=9.8mm]{\VSPasset{\vsp@techname}}\par
+      \vskip5mm
+      {\usebeamerfont{title}\color{TechInk}\vsp@displaywrap\inserttitle\par}%
+      \vskip3mm
+      {\usebeamerfont{subtitle}\color{TechAccent}\vsp@displaywrap\insertsubtitle\par}%
+      \vskip7mm
+      {\sffamily\fontsize{7}{9}\selectfont\bfseries\color{TechDim}\MakeUppercase{\vsp@speakerlabel}\par}\vskip.8mm
+      {\sffamily\bfseries\fontsize{10.5}{13}\selectfont\color{TechInk}\vsp@speakername\par}\vskip1mm
+      {\sffamily\fontsize{8}{11}\selectfont\color{TechMuted}\vsp@speakerdetail\par}%
+      \vskip1mm
+      {\sffamily\fontsize{8}{11}\selectfont\color{TechMuted}\insertdate\par}};
+  \end{tikzpicture}}
+
+% ---- Section and end pages -------------------------------------------------
+\setbeamertemplate{section page}{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[TechBg] (current page.south west) rectangle (current page.north east);
+    \node[inner sep=0pt] at (current page.center)
+      {\includegraphics[width=\paperwidth,height=\paperheight]{\vsp@techart{section}}};
+    \node[anchor=south west,inner sep=0pt,text width=120mm,align=flush left]
+      at ([xshift=12mm,yshift=-6mm]current page.west) {%
+      {\ttfamily\fontsize{14}{16}\selectfont\color{TechAccent}\vsp@techtwo{\c@section}\par}\vskip3mm
+      {\usebeamerfont{section title}\color{TechInk}\vsp@displaywrap\insertsection\par}};
+  \end{tikzpicture}}
+
+\renewcommand{\VSPsectionframe}[2]{%
+  \begin{frame}[plain,noframenumbering]
+    \begin{tikzpicture}[remember picture,overlay]
+      \fill[TechBg] (current page.south west) rectangle (current page.north east);
+      \node[inner sep=0pt] at (current page.center)
+        {\includegraphics[width=\paperwidth,height=\paperheight]{\vsp@techart{section}}};
+      \node[anchor=south west,inner sep=0pt,text width=120mm,align=flush left]
+        at ([xshift=12mm,yshift=-6mm]current page.west) {%
+        {\usebeamerfont{section title}\color{TechInk}#1\par}\vskip3mm
+        {\sffamily\fontsize{10}{12}\selectfont\color{TechMuted}#2\par}};
+    \end{tikzpicture}
+  \end{frame}}
+
+\renewcommand{\VSPendframe}[1]{%
+  \begin{frame}[plain,noframenumbering]
+    \begin{tikzpicture}[remember picture,overlay]
+      \fill[TechBg] (current page.south west) rectangle (current page.north east);
+      \node[inner sep=0pt] at (current page.center)
+        {\includegraphics[width=\paperwidth,height=\paperheight]{\vsp@techart{section}}};
+      \node[anchor=north west,inner sep=0pt] at ([xshift=12mm,yshift=-8mm]current page.north west)
+        {\includegraphics[height=9.8mm]{\VSPasset{\vsp@techname}}};
+      \node[anchor=south west,inner sep=0pt,text width=130mm,align=flush left]
+        at ([xshift=12mm,yshift=-6mm]current page.west) {%
+        {\usebeamerfont{end title}\color{TechInk}Thank You\par}\vskip3mm
+        {\sffamily\fontsize{10}{13}\selectfont\color{TechMuted}#1\par}};
+    \end{tikzpicture}
+  \end{frame}}
+
+% ---- Lists -----------------------------------------------------------------
+\setbeamertemplate{itemize item}{\raisebox{0.18em}{\tikz\draw[TechAccent,fill=TechBg,line width=0.6pt] (0,0) circle (0.55mm);}}
+\setbeamertemplate{itemize subitem}{\raisebox{0.22em}{\tikz\fill[TechMuted] (0,0) circle (0.35mm);}}
+\setbeamertemplate{enumerate item}{{\color{TechAccent}\bfseries\insertenumlabel.}}
+
+% ---- Callouts and blocks: panel card with a soft-tinted header band --------
+\tcbset{
+  vsp@techbox/.style={
+    enhanced,frame hidden,interior hidden,boxrule=0pt,boxsep=0pt,arc=1.5mm,
+    underlay={%
+      \vsp@techcard{frame.south west}{frame.north east}{1.5mm}%
+      \begin{scope}
+        \clip[rounded corners=1.5mm] (frame.south west) rectangle (frame.north east);
+        \fill[#1!\vsp@techheadmix!TechPanel] (title.south west) rectangle (frame.north east);
+      \end{scope}
+      \draw[#1!22!TechLine,line width=0.45pt] (title.south west) -- (title.south east);
+      \draw[TechLine,line width=0.5pt,rounded corners=1.5mm] (frame.south west) rectangle (frame.north east);},
+    coltext=TechInk,coltitle=#1,
+    fonttitle=\sffamily\bfseries\vspbodyfont,
+    fontupper=\sffamily\vspbodyfont,
+    title style={opacity=0},
+    lefttitle=3mm,righttitle=3mm,toptitle=1.7mm,bottomtitle=1.6mm,
+    left=3mm,right=3mm,top=2.1mm,bottom=2.2mm,
+    before upper={\setlength{\parskip}{4pt}},
+    before skip=3pt,after skip=8pt
+  },
+}
+\renewtcolorbox{vspcallout}[2][TechAccent]{vsp@techbox=#1,title={#2}}
+\setbeamertemplate{block begin}{\begin{tcolorbox}[vsp@techbox=TechAccent,title={\insertblocktitle}]}
+\setbeamertemplate{block end}{\end{tcolorbox}}
+\setbeamertemplate{block alerted begin}{\begin{tcolorbox}[vsp@techbox=TechLilac,title={\insertblocktitle}]}
+\setbeamertemplate{block alerted end}{\end{tcolorbox}}
+\setbeamertemplate{block example begin}{\begin{tcolorbox}[vsp@techbox=TechGreen,title={\insertblocktitle}]}
+\setbeamertemplate{block example end}{\end{tcolorbox}}
+
+% ---- Components ------------------------------------------------------------
+% \VSPstat[color]{figure}{label}{note}: big accent number on a card.
+\newcommand{\VSPstat}[4][TechAccent]{%
+  \par\noindent
+  \begin{tcolorbox}[enhanced,frame hidden,interior hidden,boxrule=0pt,
+      underlay={\vsp@techcard{frame.south west}{frame.north east}{1.6mm}},
+      left=3mm,right=2mm,top=2mm,bottom=2mm,before skip=2pt,after skip=4pt]
+    {\sffamily\bfseries\fontsize{19}{21}\selectfont\color{#1}#2\par}\vskip.8mm
+    {\sffamily\bfseries\fontsize{7.6}{9.4}\selectfont\color{TechInk}#3\par}%
+    \ifstrempty{#4}{}{{\sffamily\fontsize{6.2}{7.8}\selectfont\color{TechMuted}#4\par}}%
+  \end{tcolorbox}}
+
+% \VSPcard{content}: put a figure or anything else on a card.
+\newsavebox{\vsp@techbox}
+\NewDocumentEnvironment{VSPcard}{O{2.5mm}}{\begin{lrbox}{\vsp@techbox}}{%
+  \end{lrbox}%
+  \begin{tikzpicture}[baseline=0pt]
+    \vsp@techcard{-#1,-#1}{\wd\vsp@techbox+#1,\ht\vsp@techbox+\dp\vsp@techbox+#1}{2.2mm}
+    \node[anchor=south west,inner sep=0pt] at (0,0) {\usebox\vsp@techbox};
+  \end{tikzpicture}}
+\mode<all>

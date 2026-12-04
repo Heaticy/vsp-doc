@@ -11,6 +11,7 @@
 - 新命令 `hypodoc preview`（本地 HTTP 预览）与 `hypodoc watch`（文件与素材变动自动重建）。
 - **L3**：`hypodoc build foo.tex [--tex-root DIR] [--keep-temp DIR]` 跳过 Pandoc 直接编译手写 TeX；新增 `hypodoc-base.sty`。
 - **theme.json 接管模式**：外部主题可声明 `document_class`、`manage_fonts`、`texinputs`、`preamble`、页面命令与 `block_mapping`，用 HypoDoc Markdown 输出 vsp-beamer 等主题的 PDF。见 [vsp-beamer 指南](Docs/vsp-beamer.md)。
+- **`tech` 幻灯片主题**：直接加载随包的 VSP-Beamer `tutorial-tech`，`palette: dark|light` 选深浅两版；外部主题可在 `theme.json` 写 `"base": "tech"` 叠在其上，只覆盖课程名、页脚等。见 [主题与字体](Docs/themes-and-fonts.md#tech-主题)。
 - **`hypodoc audit`**：检查文字/图片越界、图片遮挡正文与空白页，可输出逐页 PNG 与 JSON（优先 `mutool`，降级到 Poppler）。
 - 诊断：`--strict` 对 2pt 以内的 `Overfull \hbox` 只警告（`LAYOUT_OVERFLOW_MINOR`）；新增 `UNDEFINED_REFERENCE`、`FLOAT_TOO_LARGE` 与页码定位；`--keep-temp` 保留构建目录。
 - 文档、Skill 重写；Skill 目录自包含，新增链接守卫测试与 Golden 场景矩阵测试。

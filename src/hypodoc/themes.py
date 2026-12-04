@@ -16,7 +16,10 @@ class ThemeError(ValueError):
 
 DEFAULT_THEME = "plain"
 DEFAULT_SLIDES_THEME = "simple"
-SLIDE_THEMES = ("school", "academic", "lecture", "pitch", "simple", "nature", "ink", "dark")
+SLIDE_THEMES = ("school", "academic", "lecture", "pitch", "simple", "nature", "ink", "dark", "tech")
+# Slide themes drawn in more than one palette; the first is the default.
+# Frontmatter `palette` picks one for the PDF and the browser deck's first view.
+THEME_PALETTES = {"tech": ("dark", "light")}
 THEME_REGISTRY = {
     "plain": ("book", "article"),
     "classic-readable": ("book", "article"),
@@ -228,6 +231,48 @@ def takeover_settings(theme: str | Path) -> Takeover | None:
         closing_command=_text(manifest, data, "closing_command"),
         block_mapping=tuple(sorted(mapping.items())), files=tuple(files),
     )
+
+
+def theme_base(theme: str | Path) -> str | None:
+    """Built-in slide theme an external theme builds on (theme.json ``base``).
+
+    The base is loaded first and the external theme.tex, components and web
+    styles are layered on top of it; takeover themes own their whole document
+    class and cannot have one.
+    """
+
+    if not isinstance(theme, Path):
+        return None
+    data = load_theme_manifest(theme)
+    if "base" not in data:
+        return None
+    manifest = theme / "theme.json"
+    if "document_class" in data:
+        raise ThemeError(f"{manifest}: base and document_class cannot be combined.")
+    base = data["base"]
+    if base not in SLIDE_THEMES:
+        raise ThemeError(f"{manifest}: base must be a built-in slide theme: {', '.join(SLIDE_THEMES)}.")
+    return base
+
+
+def resolve_palette(input_path: Path | str, theme: str | Path) -> str | None:
+    """Frontmatter ``palette`` for a theme drawn in several palettes, else its default."""
+
+    source = Path(input_path).expanduser().resolve()
+    try:
+        value = optional_scalar(load_frontmatter(source), "palette")
+    except ConfigurationError as exc:
+        raise ThemeError(str(exc)) from exc
+    family = theme_base(theme) if isinstance(theme, Path) else theme
+    palettes = THEME_PALETTES.get(family or "")
+    if value is None:
+        return palettes[0] if palettes else None
+    if not palettes:
+        raise ThemeError(
+            f"palette: {value} needs a theme drawn in several palettes ({', '.join(THEME_PALETTES)}).")
+    if value not in palettes:
+        raise ThemeError(f"palette must be one of: {', '.join(palettes)}.")
+    return value
 
 
 def _resolve_selection(value: str, source: Path, document_type: str | None) -> str | Path:

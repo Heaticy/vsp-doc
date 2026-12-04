@@ -6,6 +6,7 @@ from pathlib import Path
 import tempfile
 
 from hypodoc.configuration import ConfigurationError, load_frontmatter, optional_scalar
+from hypodoc.themes import theme_base
 
 ROOT = Path(__file__).resolve().parent / "resources" / "slides"
 THEME_ASSETS = {
@@ -17,6 +18,10 @@ THEME_ASSETS = {
     "nature": ["assets/nature-cover.jpg", "assets/nature-geometric.pdf"],
     "ink": ["assets/ink-hills.jpg", "assets/ink-branch.jpg"],
     "dark": [],
+    "tech": [f"tech/{name}" for name in (
+        "beamerthemeVSP.sty", "beamerthemetutorial-tech.sty", "ShanghaiTech_Name.pdf", "ShanghaiTech_Name_White.pdf",
+        *(f"tech-{palette}-{part}.pdf" for palette in ("dark", "light") for part in ("cover", "edge", "section")),
+        "LICENSE.md")],
 }
 SHARED_FILES = ("fonts.tex", "semantics.tex", "hypodoc-pandoc.sty", "NOTICE.md")
 
@@ -104,13 +109,16 @@ def export(parent: Path, theme: str | Path, files: tuple[str, ...] | None = None
     names = list(SHARED_FILES)
     if isinstance(theme, Path):
         payload = _external_files(theme, files)
+        packaged = theme_base(theme)
     else:
-        if theme not in THEME_ASSETS:
-            raise ValueError(f"No packaged resources for {theme}")
-        names.extend([f"{theme}.tex", *THEME_ASSETS[theme]])
-        if theme == "nature":
-            names.append("CC-BY-4.0.txt")
         payload = {}
+        packaged = theme
+    if packaged is not None:
+        if packaged not in THEME_ASSETS:
+            raise ValueError(f"No packaged resources for {packaged}")
+        names.extend([f"{packaged}.tex", *THEME_ASSETS[packaged]])
+        if packaged == "nature":
+            names.append("CC-BY-4.0.txt")
     payload.update({Path(name): (ROOT / name).read_bytes() for name in names})
     digest = hashlib.sha256()
     for relative, data in sorted(payload.items()):

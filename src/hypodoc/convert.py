@@ -94,6 +94,9 @@ def convert_markdown(
         settings = slide_resources.settings(source) if slides_deck else None
         slide_options = slides.resolve_slide_options(source) if slides_deck else None
         takeover = themes_module.takeover_settings(effective_theme) if slides_deck else None
+        base_theme = themes_module.theme_base(effective_theme) if slides_deck else None
+        if slides_deck:
+            themes_module.resolve_palette(source, effective_theme)
     except (ConfigurationError, slides.SlidesError, themes_module.ThemeError) as exc:
         raise ConversionError(str(exc)) from exc
 
@@ -196,6 +199,8 @@ def convert_markdown(
                     f"--metadata=section_dividers:{str(slide_options.section_dividers).lower()}",
                     f"--metadata=subsection_dividers:{str(slide_options.subsection_dividers).lower()}",
                 ])
+                if base_theme:
+                    command.append(f"--metadata=base_theme_file:{base_theme}.tex")
                 if takeover:
                     command.append(f"--metadata=document_class:{takeover.document_class}")
                     if takeover.class_options:
