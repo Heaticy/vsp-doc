@@ -22,19 +22,14 @@
 % inside this repository and after installation into TEXMFHOME.
 \newcommand{\VSPasset}[1]{#1}
 
-\IfFontExistsTF{Noto Serif CJK SC}{}{%
-  \PackageError{beamerthemeVSP}{Noto CJK system fonts were not found}
-    {Install the Noto CJK font package (for example, fonts-noto-cjk on Debian/Ubuntu).}%
-}
-\setCJKmainfont[AutoFakeSlant=0.18]{Noto Serif CJK SC}
-\setCJKsansfont[AutoFakeSlant=0.18]{Noto Sans CJK SC}
-\setCJKmonofont[AutoFakeSlant=0.18]{Noto Sans Mono CJK SC}
 
 \newif\ifvsp@purple
 \newif\ifvsp@nailong
 \newif\ifvsp@shtu
 \newif\ifvsp@report
 \newif\ifvsp@sectionpages
+\newif\ifvsp@balancedlines
+\newif\ifvsp@sanscjk
 \vsp@sectionpagestrue
 
 \DeclareOptionBeamer{red}{\vsp@purplefalse\vsp@nailongfalse}
@@ -45,8 +40,51 @@
 \DeclareOptionBeamer{report}{\vsp@reporttrue}
 \DeclareOptionBeamer{sectionpages}{\vsp@sectionpagestrue}
 \DeclareOptionBeamer{nosectionpages}{\vsp@sectionpagesfalse}
+\DeclareOptionBeamer{balancedlines}{\vsp@balancedlinestrue}
+\DeclareOptionBeamer{sanscjk}{\vsp@sanscjktrue}
 \ExecuteOptionsBeamer{red,tutorial,sectionpages}
 \ProcessOptionsBeamer
+
+\IfFontExistsTF{Noto Serif CJK SC}{}{%
+  \PackageError{beamerthemeVSP}{Noto CJK system fonts were not found}
+    {Install the Noto CJK font package (for example, fonts-noto-cjk on Debian/Ubuntu).}%
+}
+\ifvsp@sanscjk
+  % Inferred bold can resolve to Black; use the same CJK faces in prose and code.
+  \setCJKmainfont[BoldFont={Noto Sans CJK SC Bold},AutoFakeSlant=0.18]{Noto Sans CJK SC}
+  \setCJKsansfont[BoldFont={Noto Sans CJK SC Bold},AutoFakeSlant=0.18]{Noto Sans CJK SC}
+  \setCJKmonofont[BoldFont={Noto Sans CJK SC Bold},AutoFakeSlant=0.18]{Noto Sans CJK SC}
+\else
+  \setCJKmainfont[AutoFakeSlant=0.18]{Noto Serif CJK SC}
+  \setCJKsansfont[AutoFakeSlant=0.18]{Noto Sans CJK SC}
+  \setCJKmonofont[AutoFakeSlant=0.18]{Noto Sans Mono CJK SC}
+\fi
+
+\ifvsp@balancedlines
+  % Finite edge glue lets TeX penalize a nearly empty last line. Narrow
+  % measures keep ordinary ragged alignment, where there is no room to rebalance.
+  \newcommand\vsp@rigidspaces{%
+    \spaceskip=\fontdimen\tw@\font\@minus\fontdimen4\font\relax}
+  \let\vsp@alignedspaces\@empty
+  \AddToHook{selectfont}{\vsp@alignedspaces}
+  \newcommand\vsp@rigidalignment{%
+    \hyphenpenalty\@M \thickmuskip=5mu \medmuskip=4mu minus 4mu\relax
+    \xeCJKsetup{CJKglue={\hskip\z@}}%
+    \let\vsp@alignedspaces\vsp@rigidspaces\vsp@alignedspaces}
+  \DeclareRobustCommand\raggedright{%
+    \let\\\@centercr \leftskip\z@skip \parindent\z@
+    \ifdim\linewidth>10em
+      \@rightskip\z@\@plus3em
+      \parfillskip=\z@\@plus\dimexpr\linewidth-7em\relax
+    \else
+      \@rightskip\@flushglue \parfillskip\@flushglue
+    \fi
+    \rightskip\@rightskip \vsp@rigidalignment}
+  \DeclareRobustCommand\centering{%
+    \let\\\@centercr \leftskip\z@\@plus.5\hsize \rightskip\leftskip
+    \finalhyphendemerits\z@ \parindent\z@ \parfillskip\z@skip
+    \vsp@rigidalignment}
+\fi
 
 \definecolor{VSPRed}{HTML}{AE3A44}
 \definecolor{VSPRedAccent}{HTML}{A2222C}
@@ -498,20 +536,14 @@
 }
 \lstset{style=vsp}
 
-% minimus-code layer: liyuxuan3003's CS100Linux loads minimus-code after the
-% theme, and its \lstset overrides the vsp code style with the keys below.
-% Adopted verbatim so code blocks render exactly like his build: normal-size
-% typewriter text, blue bold keywords, red comments, magenta strings, tiny
-% line numbers, fixed 0.5em columns. Keys minimus does not set (background,
-% rule color, frame spacing, number sep, keepspaces) stay VSP-flavored, as
-% they do in his build.
+% Keep the minimus-code colors and defaults, but use the font's actual glyph
+% advances (including full-width CJK) rather than fixed 0.5em cells.
 \lstset{
   basicstyle=\ttfamily,
   keywordstyle=\bfseries\color{blue},
   ndkeywordstyle=\bfseries\color{VSPAccent},
   commentstyle=\color{red},
   stringstyle=\color{magenta},
-  flexiblecolumns,
   numbers=left,
   numberstyle=\tiny\ttfamily,
   showspaces=false,
@@ -519,8 +551,6 @@
   captionpos=t,
   frame=lrtb,
   breaklines=true,
-  columns=fixed,
-  basewidth=0.5em,
   tabsize=4
 }
 

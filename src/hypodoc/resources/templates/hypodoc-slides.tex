@@ -1,5 +1,10 @@
 \documentclass[aspectratio=$aspectratio$,10pt,fontset=none,t,xcolor=dvipsnames]{ctexbeamer}
-\usepackage{tikz,graphicx,tabularray,booktabs,longtable,array,calc,listings,amssymb,unicode-math,xparse}
+\usepackage{tikz,graphicx,tabularray,booktabs,longtable,array,calc,listings,xparse}
+$if(hypo_native_layout)$
+\newcommand{\HypoNativeLayout}{}
+$else$
+\usepackage{amssymb,unicode-math}
+$endif$
 \usepackage[most]{tcolorbox}
 \usetikzlibrary{calc,positioning,fadings}
 \UseTblrLibrary{booktabs}
@@ -14,8 +19,10 @@ $if(palette)$\newcommand{\HypoPalette}{$palette$}$endif$
 \usepackage{hypodoc-pandoc}
 \setkeys{Gin}{keepaspectratio}
 
-% Shared defaults: fonts, sizes, lists, tables, code and semantic blocks.
-% The theme file loaded below overrides any of these.
+% Keep HypoDoc's fallback formatting out of native-layout themes.
+$if(hypo_native_layout)$
+\newcommand{\tightlist}{}
+$else$
 \input{\HypoResourceDir/fonts.tex}
 \setbeamertemplate{navigation symbols}{}
 \setbeamerfont{title}{series=\bfseries,size=\huge}
@@ -42,6 +49,7 @@ $if(palette)$\newcommand{\HypoPalette}{$palette$}$endif$
   framexleftmargin=4pt,framexrightmargin=4pt,framextopmargin=4pt,framexbottommargin=4pt,
   aboveskip=0.8em,belowskip=0.6em
 }
+$endif$
 \input{\HypoResourceDir/semantics.tex}
 
 \providecommand{\passthrough}[1]{#1}
@@ -50,7 +58,7 @@ $if(base_theme_file)$\input{\HypoResourceDir/$base_theme_file$}$endif$
 % The number_figures option takes precedence over theme-defined captions.
 $if(hypo_number_figures)$\setbeamertemplate{caption}[numbered]$else$\setbeamertemplate{caption}[default]$endif$
 \setbeamertemplate{caption label separator}{\enspace}
-\HypoApplyFonts
+$if(hypo_native_layout)$$else$\HypoApplyFonts$endif$
 \HypoFinishColors
 
 \title[$if(short_title)$$short_title$$else$$title$$endif$]{$title$}

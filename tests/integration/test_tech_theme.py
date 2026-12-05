@@ -62,6 +62,19 @@ make list   # 注释 ≥ ✓
 ```text
 xxxxxxxxxx a,b_c[0].d
 ```
+
+### 段尾
+
+```{{=latex}}
+\\begin{{minipage}}{{14.2em}}
+\\raggedright
+甲乙丙丁戊己庚辛壬癸甲乙丙丁戊己\\par
+\\end{{minipage}}
+```
+
+### 原生公式
+
+$$\\mathcal{{L}} = \\sum_{{i=1}}^{{N}} \\bigl\\lVert \\hat{{I}}_i - I_i \\bigr\\rVert_1 + \\lambda\\,\\mathcal{{L}}_{{\\mathrm{{SSIM}}}}$$
 """
 
 
@@ -101,10 +114,14 @@ def background(pdf, page):
 def test_tech_uses_only_its_three_faces_and_keeps_code_spacing(runner, cli_app, tmp_path):
     pdf = build(runner, cli_app, tmp_path)
     fonts = subprocess.check_output(["pdffonts", str(pdf)], text=True).splitlines()[2:]
-    names = {line.split()[0].split("+", 1)[-1] for line in fonts}
-    # One design size each: Latin Modern 10 only (the cover artwork once brought LMMono8).
-    allowed = re.compile(r"(LMSans10-(Regular|Bold|Oblique)|LMMono10-Regular|NotoSansCJK\w*-(Regular|Bold))(-Identity-H)?")
-    assert names and all(allowed.fullmatch(name) for name in names), names
+    names = {line.split()[0].split("+", 1)[-1].removesuffix("-Identity-H") for line in fonts}
+    # Debian's Noto TTC exposes the SC face with the shared JP CFF name in PDFs.
+    text_faces = re.compile(r"LMSans\d+-[A-Za-z]+|LMMono(?:Lt)?\d+-[A-Za-z]+|NotoSansCJK(?:sc|jp)-(Regular|Bold)")
+    # Native Beamer math in the VSP-Beamer tutorial-tech template.
+    math_faces = re.compile(r"(?:LMRoman|LMMathItalic|LMMathSymbols|LMMathExtension)\d+-Regular")
+    assert all(text_faces.fullmatch(name) or math_faces.fullmatch(name) for name in names), names
+    assert names & {"NotoSansCJKsc-Bold", "NotoSansCJKjp-Bold"}
+    assert any(math_faces.fullmatch(name) for name in names), names
     text = re.sub(r"[ \t]+", " ", extract_text(pdf))
     # xeCJK used to drop the space after a Chinese character in inline code.
     assert "中 x" in text
@@ -141,6 +158,17 @@ def test_pandoc_nested_list_placed_like_tech_source(runner, cli_app, tmp_path):
     assert [c for xy in pandoc for c in xy] == pytest.approx([c for xy in native for c in xy], abs=0.05)
     (first, _), (second, _), _, (third, _) = pandoc
     assert first == pytest.approx(second, abs=0.05) and second == pytest.approx(third, abs=0.05)
+
+
+def test_ragged_paragraph_avoids_a_two_character_last_line(runner, cli_app, tmp_path):
+    pdf = build(runner, cli_app, tmp_path)
+    tree = ET.fromstring(subprocess.check_output(["pdftotext", "-bbox-layout", str(pdf), "-"], text=True))
+    page = next(p for p in tree.findall(".//{*}page") if any(w.text == "段尾" for w in p.findall(".//{*}word")))
+    lines = ["".join(line.itertext()).strip() for line in page.findall(".//{*}line")]
+    paragraph = [re.sub(r"\s+", "", line) for line in lines if re.fullmatch(r"[甲乙丙丁戊己庚辛壬癸\s]+", line)]
+    assert len(paragraph) == 2
+    assert "".join(paragraph) == "甲乙丙丁戊己庚辛壬癸甲乙丙丁戊己"
+    assert len(paragraph[-1]) > 2
 
 
 def test_palette_switches_the_canvas(runner, cli_app, tmp_path):

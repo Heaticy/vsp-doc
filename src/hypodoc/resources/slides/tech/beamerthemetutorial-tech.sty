@@ -9,7 +9,7 @@
 % entries tutorial-tech-dark and tutorial-tech-light set \VSPtechvariant before
 % loading this layer.
 \providecommand{\VSPtechvariant}{dark}
-\RequirePackage[red,tutorial,sectionpages]{beamerthemeVSP}
+\RequirePackage[red,tutorial,sectionpages,balancedlines,sanscjk]{beamerthemeVSP}
 \tcbuselibrary{skins}
 \usetikzlibrary{fadings,calc}
 
@@ -56,7 +56,10 @@
 \colorlet{VSPCalloutBlack}{TechMuted}
 
 % ---- Type ------------------------------------------------------------------
-% Align with the repository font system: Latin Modern Sans + Noto Sans CJK SC.
+% Keep the narrow Latin Modern glyphs when xeCJK would use wide punctuation in code.
+\AddToHook{ttfamily}{%
+  \@for\vsp@codechar:={"2013,"2014,"2018,"2019,"201C,"201D,"2026}\do{%
+    \XeTeXcharclass\vsp@codechar=\z@}}
 \mode<presentation>
 \renewcommand{\familydefault}{\sfdefault}
 \setbeamercolor{normal text}{fg=TechInk,bg=TechBg}
@@ -143,6 +146,9 @@
       \vskip3.2mm}\hss}}
 
 % ---- Cover -----------------------------------------------------------------
+\newcommand{\VSPsetspeakerextra}[1]{\def\vsp@speakerextra{#1}}
+\let\vsp@speakerextra\@empty
+\newcommand{\vsp@techiftext}[2]{\setbox\z@\hbox{#1}\ifdim\wd\z@>\z@ #2\fi}
 \setbeamertemplate{title page}{%
   \begin{tikzpicture}[remember picture,overlay]
     \fill[TechBg] (current page.south west) rectangle (current page.north east);
@@ -154,13 +160,17 @@
       \includegraphics[height=9.8mm]{\VSPasset{\vsp@techname}}\par
       \vskip5mm
       {\usebeamerfont{title}\color{TechInk}\vsp@displaywrap\inserttitle\par}%
-      \vskip3mm
-      {\usebeamerfont{subtitle}\color{TechAccent}\vsp@displaywrap\insertsubtitle\par}%
+      \vsp@techiftext{\insertsubtitle}{\vskip3mm
+        {\usebeamerfont{subtitle}\color{TechAccent}\vsp@displaywrap\insertsubtitle\par}}%
       \vskip7mm
-      {\sffamily\fontsize{7}{9}\selectfont\bfseries\color{TechDim}\MakeUppercase{\vsp@speakerlabel}\par}\vskip.8mm
-      {\sffamily\bfseries\fontsize{10.5}{13}\selectfont\color{TechInk}\vsp@speakername\par}\vskip1mm
-      {\sffamily\fontsize{8}{11}\selectfont\color{TechMuted}\vsp@speakerdetail\par}%
-      \vskip1mm
+      \vsp@techiftext{\vsp@speakername}{%
+        \vsp@techiftext{\vsp@speakerlabel}{%
+          {\sffamily\fontsize{7}{9}\selectfont\bfseries\color{TechDim}\MakeUppercase{\vsp@speakerlabel}\par}\vskip.8mm}%
+        {\sffamily\bfseries\fontsize{10.5}{13}\selectfont\color{TechInk}\vsp@speakername\par}\vskip1mm}%
+      \vsp@techiftext{\vsp@speakerdetail}{%
+        {\sffamily\fontsize{8}{11}\selectfont\color{TechMuted}\vsp@speakerdetail\par}\vskip1mm}%
+      \vsp@techiftext{\vsp@speakerextra}{%
+        {\sffamily\fontsize{8}{11}\selectfont\color{TechMuted}\vsp@speakerextra\par}\vskip1mm}%
       {\sffamily\fontsize{8}{11}\selectfont\color{TechMuted}\insertdate\par}};
   \end{tikzpicture}}
 

@@ -175,6 +175,7 @@
 \newcommand{\HypoIfNonEmpty}[3]{\setbox0\hbox{#1}\ifdim\wd0>0pt #2\else #3\fi}
 \newcommand{\HypoTwoDigits}[1]{\ifnum#1<10 0\fi\number#1}
 
+\ifdefined\HypoNativeLayout\else
 % Body text runs at \linespread{1.4} for CJK readability; display roles keep
 % tight leading even when they wrap. \usebeamerfont ends in \selectfont, so a
 % flagged name sets \linespread{1.15} just before its font is selected.
@@ -215,4 +216,5 @@
             \parsep 0\p@
             \itemsep 2.5\p@ \@plus1.5\p@ \@minus1.5\p@}
 \let\@listI\@listi
+\fi
 \makeatother

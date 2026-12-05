@@ -200,6 +200,8 @@ def convert_markdown(
                 ])
                 if base_theme:
                     command.append(f"--metadata=base_theme_file:{base_theme}.tex")
+                if effective_theme == "tech" or base_theme == "tech":
+                    command.append("--metadata=hypo_native_layout:true")
                 if takeover:
                     command.append(f"--metadata=document_class:{takeover.document_class}")
                     if takeover.class_options:
