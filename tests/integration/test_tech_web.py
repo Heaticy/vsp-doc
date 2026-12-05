@@ -2,6 +2,8 @@
 import json
 import re
 import shutil
+import subprocess
+from html import unescape
 
 import pytest
 
@@ -89,11 +91,78 @@ def test_font_subsets_cover_the_page(tmp_path):
                      '<script src="app.js"></script></body></html>', encoding="utf-8")
     assert web_fonts.subset_fonts(index) == set()
     css = (tmp_path / "fonts/fonts.css").read_text(encoding="utf-8")
-    for stem in ("lmsans10-regular", "lmsans10-bold", "lmmono10-regular", "noto-sans-sc-regular",
-                 "noto-sans-sc-bold", "symbols"):
+    for stem in ("lmsans8-regular", "lmsans9-regular", "lmsans10-regular", "lmsans12-regular", "lmsans17-regular",
+                 "lmsans10-bold", "lmmono8-regular", "lmmono9-regular", "lmmono10-regular", "lmmono12-regular",
+                 "noto-sans-sc-regular", "noto-sans-sc-bold", "symbols"):
         assert (tmp_path / f"fonts/{stem}.woff2").is_file() and f"{stem}.woff2" in css
+    # one family per optical size; Bold has a single size, which every size's family uses
+    assert css.count("src:url(lmsans10-bold.woff2)") == len(web_fonts.SANS_SIZES)
+    assert '--hypo-font-sans-9:"HypoDoc LM Sans 9","HypoDoc Symbols","HypoDoc Noto Sans SC",sans-serif' in css
+    assert "--hypo-font-mono:var(--hypo-font-mono-10)" in css
     assert "U+8DF3" in css.upper()  # 跳, from the script
     assert all((tmp_path / "fonts" / name).is_file() for name in web_fonts.LICENSES)
+
+
+TABLE = ("### 表格\n\n::: {.table}\n```yaml\ncolumns: [{width: 0.2}, {weight: 1}, {weight: 3}]\n```\n\n"
+         "| A | B | C |\n| :-- | :-: | :-- |\n| 1 | 2 | 3 |\n:::\n\n"
+         "::: {.table width=\"60%\"}\n```yaml\ncolumns: [{width: 0.15}, {width: 0.35}]\n```\n\n"
+         "| X | Y |\n| -- | -- |\n| 1 | 2 |\n:::\n\n| P | Q |\n| -- | -- |\n| 1 | 2 |\n")
+
+
+def test_table_columns_follow_the_yaml_widths_as_in_the_pdf(runner, cli_app, tmp_path):
+    source = tmp_path / "deck.md"
+    source.write_text("---\nprofile: beamer\ntheme: tech\n---\n\n" + TABLE, encoding="utf-8")
+    out = tmp_path / "out"
+    result = runner.invoke(cli_app, ["build", str(source), "--format", "html", "-o", str(out)])
+    assert result.exit_code == 0, result.output
+    html = (out / "index.html").read_text(encoding="utf-8")
+
+    def colgroup(table: int) -> tuple[str, list[str]]:
+        found = re.findall(r'<table class="[^"]*" style="width:([^"]+)"><colgroup>(.*?)</colgroup>', html)[table]
+        return found[0], re.findall(r'<col style="width:([^"]+)">', found[1])
+
+    colsep = "* var(--hypo-table-colsep)"
+    # 0.92 of the line, as the slides filter; a width column is its share plus colsep on both sides (tblr Q[wd]);
+    # the weighted ones (X[1], X[3]) split what is left of the line once every column's colseps are taken out
+    assert colgroup(0) == (f"calc(92cqw + 0 {colsep})",
+                           [f"calc(20cqw + 2 {colsep})", f"calc(18cqw + 0.5 {colsep})", f"calc(54cqw + -2.5 {colsep})"])
+    # fixed columns only: the table is as wide as they are, whatever its width
+    assert colgroup(1) == (f"calc(50cqw + 4 {colsep})", [f"calc(15cqw + 2 {colsep})", f"calc(35cqw + 2 {colsep})"])
+    # a plain Markdown table: equal columns over 0.92 of the line
+    assert colgroup(2)[1] == [f"calc(46cqw + 0 {colsep})"] * 2
+    assert '<td style="text-align:center">2</td>' in html
+
+
+def _chromium():
+    return next((shutil.which(name) for name in ("chromium", "chromium-browser", "google-chrome") if shutil.which(name)),
+                None)
+
+
+@pytest.mark.skipif(_chromium() is None, reason="Chromium is required")
+def test_tech_type_keeps_last_lines_and_short_cells_together():
+    from importlib import resources
+    from urllib.parse import quote
+
+    script = resources.files("hypodoc").joinpath("resources/web/themes/tech/tech-type.js").read_text(encoding="utf-8")
+    # A column 24.5 characters wide: the paragraph's last line would hold "z" alone. A 50 px table column, as the
+    # renderer sizes it: "ab cd" would wrap there although the other column has room to give.
+    page = ("<!doctype html><html><head><meta charset=utf-8><style>"
+            "body{margin:0;font:20px/1.5 monospace}.tech-keep{white-space:nowrap}</style></head><body>"
+            "<div class='reveal'><div class='slides'><section class='hypo-slide'><div class='hypo-slide-content'>"
+            "<p id=p style='width:24.5ch'>" + "x" * 20 + " " + "y" * 10 + " " + "y" * 12 + " z</p>"
+            "<table style='width:300px;border-collapse:collapse'><colgroup><col style='width:50px'>"
+            "<col style='width:250px'></colgroup><tr><td id=cell style='padding:0'>ab cd</td><td>" + "w " * 10
+            + "</td></tr></table>"
+            "</div></section></div></div><script>window.Reveal={isReady:()=>true,on(){}};</script>"
+            "<script>" + script + "</script><script>document.fonts.ready.then(()=>setTimeout(()=>{"
+            "document.title=JSON.stringify({kept:document.querySelector('#p .tech-keep')?.textContent,"
+            "cell:document.getElementById('cell').classList.contains('tech-keep')})},0))</script></body></html>")
+    result = subprocess.run([_chromium(), "--headless=new", "--no-sandbox", "--disable-gpu", "--virtual-time-budget=3000",
+                             "--dump-dom", "data:text/html;charset=utf-8," + quote(page)],
+                            capture_output=True, text=True, timeout=120)
+    state = json.loads(unescape(re.search(r"<title>(.*?)</title>", result.stdout, re.S).group(1)))
+    # the last line takes the whole word before "z", so it is long enough; "ab cd" stays on one line
+    assert state == {"kept": "y" * 12 + " z", "cell": True}
 
 
 @pytest.mark.skipif(shutil.which("xelatex") is None or shutil.which("pdftocairo") is None,

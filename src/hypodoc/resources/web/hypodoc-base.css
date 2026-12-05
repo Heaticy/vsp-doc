@@ -52,10 +52,12 @@
 .hypo-figure img { max-width: 100%; max-height: 80vh; height: auto; }
 figcaption, caption { color: var(--hypo-muted); font-size: .9em; margin-top: .4em; caption-side: top; }
 .hypo-label { font-weight: 700; color: var(--hypo-ink); }
-.hypo-table-wrap { overflow-x: auto; margin: 1em 0; }
-.hypo-table { border-collapse: collapse; width: 100%; font-size: .95em; }
+/* Column widths come from the renderer (as the PDF's tblr: width, Q[wd] and X[weight] columns) in cqw of the
+   wrapper, which spans the line, and in --hypo-table-colsep, the side padding of a cell. */
+.hypo-table-wrap { overflow-x: auto; margin: 1em 0; container-type: inline-size; }
+.hypo-table { --hypo-table-colsep: .6em; border-collapse: collapse; width: 100%; margin: 0 auto; font-size: .95em; }
 .hypo-table th { background: var(--hypo-surface); text-align: left; }
-.hypo-table th, .hypo-table td { border-bottom: 1px solid var(--hypo-border); padding: .35em .6em; vertical-align: top; }
+.hypo-table th, .hypo-table td { border-bottom: 1px solid var(--hypo-border); padding: .35em var(--hypo-table-colsep); vertical-align: top; }
 .hypo-table-comparison tbody tr:nth-child(even), .hypo-table-rubric tbody tr:nth-child(even) { background: var(--hypo-surface); }
 .hypo-cols { display: flex; gap: 1.5em; align-items: flex-start; }
 .hypo-col { flex: 1 1 0; min-width: 0; }
