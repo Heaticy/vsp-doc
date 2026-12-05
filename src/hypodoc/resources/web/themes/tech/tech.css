@@ -48,6 +48,12 @@ body,.reveal,.reveal .slides{font-family:var(--tech-sans)}
 /* Code as \texttt: Latin Modern Mono at the size of the text around it, Chinese from Noto Sans CJK SC */
 .reveal :is(code,kbd,samp,pre){font-family:var(--tech-mono);font-weight:400;font-variant-ligatures:none}
 .reveal :not(pre)>code{font-size:1em;color:inherit;background:none;border:0;border-radius:0;padding:0;overflow-wrap:normal}
+/* Line breaks as the PDF's: inline code is one box (\mbox), never split; tech-type.js keeps the end of a
+   paragraph with a too-short last line, and a short table cell, together in .tech-keep */
+.reveal .hypo-slide-content :is(:not(pre)>code,.tech-keep){white-space:nowrap}
+/* Formulas as the PDF sets them (VSP-Beamer's professionalfonts: Latin Modern Roman and Math, which KaTeX's
+   Computer Modern faces match) at the size of the text around them; KaTeX's own 1.21 em would set them larger */
+.reveal .hypo-slide .katex{font-size:1em}
 .reveal kbd{font-size:.9em;padding:0 .3em;border:1.7px solid var(--tech-line);
   border-bottom-width:3.4px;border-radius:.2em;background:var(--tech-panel);color:var(--tech-ink)}
 .reveal .slides section.hypo-slide{box-sizing:border-box;background-color:var(--tech-bg);color:var(--tech-ink)}
@@ -82,7 +88,7 @@ body,.reveal,.reveal .slides{font-family:var(--tech-sans)}
 .reveal .hypo-slide-body{position:absolute;left:86.4px;right:86.4px;top:236.3px;bottom:96px;display:flex;align-items:flex-start;justify-content:flex-start}
 .reveal .hypo-slide-body>.hypo-slide-content{width:100%;max-width:100%;text-align:left;font:400 42.33px/50.8px var(--tech-sans);color:var(--tech-ink)}
 .reveal .hypo-slide-content :is(p,ul,ol,li,dl,figcaption){text-align:left}
-.reveal .hypo-slide-content p{margin:0}
+.reveal .hypo-slide-content :where(p){margin:0}
 .reveal .hypo-slide-content>*+*,.reveal .hypo-slide-content :is(.hypo-block-body,.hypo-col,.hypo-cell)>*+*{margin-top:25.4px}
 .reveal .hypo-slide-content>:is(p,dl,blockquote):first-child{margin-top:33.9px}
 .reveal .hypo-slide-content a{color:var(--tech-accent);text-decoration:none}
@@ -131,14 +137,20 @@ body,.reveal,.reveal .slides{font-family:var(--tech-sans)}
 .reveal .hypo-slide-content .hypo-qa{margin:12.7px 0 0;padding:0;border:0;background:none;box-shadow:none}
 .reveal .hypo-slide-content .hypo-qa-title{margin:0 0 12.7px;font:700 42.33px/50.8px var(--tech-sans);color:var(--tech-accent)}
 
-/* ---- Tables: tabularray rules, header row on TechPanelHi, 0.92 of the text width, 9 pt text ---- */
-.reveal .hypo-slide-content .hypo-table-wrap{margin:12.7px auto 0;width:92%;overflow:visible}
+/* ---- Tables: tabularray rules, header row on TechPanelHi, 9 pt text, 6 pt colsep. The renderer sizes the
+   table (0.92 of the text width unless given) and its columns from the .table yaml, as tblr does; the layout
+   stays automatic, so a column whose cell must not wrap (tech-type.js) takes the room from the others. ---- */
+.reveal .hypo-slide-content .hypo-table-wrap{margin:12.7px 0 0;overflow:visible}
 .reveal .hypo-slide-content>.hypo-table-wrap:first-child,.reveal .hypo-slide-content>.hypo-table-block:first-child>.hypo-table-wrap{margin-top:64.7px}
-.reveal .hypo-slide-content .hypo-table{width:100%;table-layout:fixed;border-collapse:collapse;font:400 38.1px/50.8px var(--tech-sans);color:var(--tech-ink)}
-.reveal .hypo-slide-content .hypo-table :is(th,td){padding:10.6px 25.4px;border:0;vertical-align:top;text-align:left}
-.reveal .hypo-slide-content .hypo-table thead th{padding-top:2.6px;background:var(--tech-panel-hi);color:var(--tech-ink);font-weight:700;
+.reveal .hypo-slide-content .hypo-table{--hypo-table-colsep:25.4px;table-layout:auto;border-collapse:collapse;font:400 38.1px/50.8px var(--tech-sans);color:var(--tech-ink)}
+/* rows as tblr's rowsep: normal 3 pt, compact 1.6 pt, comfortable 5 pt (--tech-rowsep: the difference from normal) */
+.reveal .hypo-slide-content .hypo-table{--tech-rowsep:0px}
+.reveal .hypo-slide-content .hypo-table-density-compact{--tech-rowsep:-5.93px}
+.reveal .hypo-slide-content .hypo-table-density-comfortable{--tech-rowsep:8.47px}
+.reveal .hypo-slide-content .hypo-table :is(th,td){padding:calc(10.6px + var(--tech-rowsep)) var(--hypo-table-colsep);border:0;vertical-align:top;text-align:left}
+.reveal .hypo-slide-content .hypo-table thead th{padding-top:max(0px,calc(2.6px + var(--tech-rowsep)));background:var(--tech-panel-hi);color:var(--tech-ink);font-weight:700;
   border-top:3px solid var(--tech-ink);border-bottom:1.3px solid var(--tech-ink)}
-.reveal .hypo-slide-content .hypo-table tbody tr:last-child>*{padding-bottom:16.6px;border-bottom:3px solid var(--tech-ink)}
+.reveal .hypo-slide-content .hypo-table tbody tr:last-child>*{padding-bottom:calc(16.6px + var(--tech-rowsep));border-bottom:3px solid var(--tech-ink)}
 .reveal .hypo-slide-content .hypo-table:not(:has(thead)) tbody tr:first-child>*{border-top:3px solid var(--tech-ink)}
 .reveal .hypo-slide-content .hypo-table :is(td,th) p{margin:0}
 .reveal .hypo-slide-content :is(.hypo-table-comparison,.hypo-table-rubric) tbody tr:nth-child(even){background:var(--tech-bg-lift)}

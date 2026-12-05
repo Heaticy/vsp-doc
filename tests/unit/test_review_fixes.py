@@ -185,7 +185,7 @@ def test_note_references_resolve_in_html(tmp_path):
 def test_table_kind_is_whitelisted_and_escaped(tmp_path):
     payload = 'x" onmouseover="alert(1)'
     html, context = render(tmp_path, [div("table", [table()], caption="C", kind=payload)], lang="en")
-    assert "onmouseover" not in html and 'class="hypo-table hypo-table-default"' in html
+    assert "onmouseover" not in html and 'class="hypo-table hypo-table-default hypo-table-density-normal"' in html
     assert [d.code for d in context.diagnostics] == ["IGNORED_ATTRIBUTE"]
     config = {"t": "CodeBlock", "c": [["", ["yaml"], []], "type: '\"><script>alert(1)</script>'"]}
     html, _ = render(tmp_path, [div("table", [config, table()], caption="C")], lang="en")

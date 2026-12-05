@@ -49,6 +49,22 @@ _DEFAULT_TIKZ_PREAMBLE = (
 
 TABLE_KINDS = frozenset({"default", "comparison", "checklist", "rubric", "cheatsheet", "compact", "long"})
 _TABLE_KIND_ALIASES = {"cheatsheet/compact": "cheatsheet", "compact_table": "compact"}
+_COLUMN_ALIGNS = {"left": "AlignLeft", "center": "AlignCenter", "right": "AlignRight"}
+
+
+def _line_fraction(value, fallback: float | None) -> float | None:
+    """A table or column width as a share of the line, read as hypodoc.lua reads it: ``0.3``, ``30%``,
+    ``0.3\\linewidth`` (or ``\\textwidth``, ``\\columnwidth``); anything else gives ``fallback``."""
+    text = str(value if value is not None else "").strip()
+    match = re.fullmatch(r"(\d*\.?\d+)\s*(%|\\(?:linewidth|textwidth|columnwidth))?|\\(?:linewidth|textwidth|columnwidth)",
+                         text)
+    if not match:
+        return fallback
+    if match[1] is None:
+        return 1.0
+    number = float(match[1])
+    share = number / 100 if match[2] == "%" else number
+    return share if share > 0 else fallback
 
 
 # Millimetres per unit for sizes in physical units (``px`` as the PDF filters read it: 0.75 bp).
@@ -491,11 +507,17 @@ class HtmlRenderer:
         return '<li class="fragment">' if self._incremental else "<li>"
 
     # ---- tables -------------------------------------------------------------
-    def table(self, node: dict, caption: str = "", identifier: str = "", extra_classes=()) -> str:
+    def table(self, node: dict, caption: str = "", identifier: str = "", extra_classes=(), config: dict | None = None) -> str:
         attr, table_caption, colspecs, head, bodies, foot = node["c"]
         identifier = identifier or attr[0]
         caption = caption or self.blocks(table_caption[1]).replace("<p>", "").replace("</p>", "")
+        config = config or {}
+        columns = config.get("columns") if isinstance(config.get("columns"), list) else []
         aligns = [spec[0]["t"] for spec in colspecs]
+        for index, column in enumerate(columns[:len(aligns)]):
+            align = _COLUMN_ALIGNS.get(str(column.get("align", "")).strip().lower()) if isinstance(column, dict) else None
+            if align:
+                aligns[index] = align
 
         def row(cells, tag):
             parts = []
@@ -507,11 +529,14 @@ class HtmlRenderer:
                 parts.append(f"<{tag}{span}{style}>" + self.blocks(content) + f"</{tag}>")
             return "<tr>" + "".join(parts) + "</tr>"
 
-        html = ['<div class="hypo-table-wrap"><table class="' + escape(" ".join(["hypo-table", *extra_classes]), quote=True) + '">']
+        table_style, cols = self.table_layout(len(colspecs), config)
+        html = ['<div class="hypo-table-wrap"><table class="' + escape(" ".join(["hypo-table", *extra_classes]), quote=True)
+                + '"' + table_style + ">"]
         number = self._table_numbers.get(id(node), 0)
         if caption or number:
             label_text = escape(self.number_text("table", number)) if number else ""
             html.append('<caption><span class="hypo-label">' + label_text + "</span> " + caption + "</caption>")
+        html.append(cols)
         if head[1]:
             html.append("<thead>" + "".join(row(r, "th") for r in head[1]) + "</thead>")
         html.append("<tbody>")
@@ -526,6 +551,48 @@ class HtmlRenderer:
         if identifier:
             result = '<div class="hypo-table-block" id="' + escape(identifier, quote=True) + '">' + result + "</div>"
         return result
+
+    def table_layout(self, count: int, config: dict) -> tuple[str, str]:
+        """Table width and column widths as the PDF's tblr lays them out (hypodoc.lua: table_columns, tblr_colspec).
+
+        The table is ``width`` of the line (slides: 0.92 unless given); a column with a ``width`` is that share of
+        the line plus its colsep on both sides (tblr Q[wd]); the others split the rest by ``weight`` (X[weight]),
+        their colsep included. Lengths are in ``cqw`` of the table's wrapper, which spans the line, and in
+        ``--hypo-table-colsep``, the cell's side padding. A table of fixed columns only is as wide as they are.
+        """
+        if count < 1:
+            return "", ""
+        sources = config.get("columns") if isinstance(config.get("columns"), list) else []
+        line = _line_fraction(config.get("width"), 0.92 if self.ctx.px_per_mm else 1.0)
+        fixed: dict[int, float] = {}
+        weights: dict[int, float] = {}
+        for index in range(count):
+            source = sources[index] if index < len(sources) and isinstance(sources[index], dict) else {}
+            width = _line_fraction(source.get("width"), None)
+            if width is not None:
+                fixed[index] = width
+                continue
+            try:
+                weight = float(str(source.get("weight", "")).strip() or 1)
+            except ValueError:
+                weight = 1.0
+            weights[index] = weight if weight > 0 else 1.0
+
+        def length(share: float, colseps: float) -> str:
+            return f"calc({round(share * 100, 4):g}cqw + {round(colseps, 4):g} * var(--hypo-table-colsep))"
+
+        total = sum(weights.values())
+        rest = max(line - sum(fixed.values()), 0.0)
+        widths = []
+        for index in range(count):
+            if index in fixed:
+                widths.append(length(fixed[index], 2))
+            else:
+                part = weights[index] / total
+                widths.append(length(rest * part, 2 - 2 * count * part))
+        table_width = length(line, 0) if weights else length(sum(fixed.values()), 2 * count)
+        style = ' style="width:' + table_width + '"'
+        return style, "<colgroup>" + "".join(f'<col style="width:{width}">' for width in widths) + "</colgroup>"
 
     def controlled_table(self, node: dict) -> str:
         identifier, classes, attrs = _attrs(node)
@@ -550,7 +617,14 @@ class HtmlRenderer:
         if not tables:
             self.ctx.warn("IGNORED_DIRECTIVE", ".table without a Markdown table was unwrapped.")
             return self.blocks(rest)
-        return self.table(tables[0], caption, identifier or attrs.get("label", ""), (f"hypo-table-{kind}",)) + self.blocks(rest)
+        # row spacing as the PDF's tblr rowsep (hypodoc.lua: normalize_density, table_rowsep)
+        density = str(attrs.get("density") or config.get("density") or "").strip().lower()
+        density = {"dense": "compact", "relaxed": "comfortable"}.get(density, density)
+        if density not in {"compact", "normal", "comfortable"}:
+            density = "compact" if kind in {"comparison", "checklist", "cheatsheet", "compact"} else "normal"
+        return self.table(tables[0], caption, identifier or attrs.get("label", ""),
+                          (f"hypo-table-{kind}", f"hypo-table-density-{density}"),
+                          {**config, **{key: value for key, value in attrs.items() if key == "width"}}) + self.blocks(rest)
 
     # ---- divs -----------------------------------------------------------------
     def div(self, node: dict) -> str:

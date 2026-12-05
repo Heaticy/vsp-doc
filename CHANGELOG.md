@@ -13,6 +13,7 @@
 - **theme.json 接管模式**：外部主题可声明 `document_class`、`manage_fonts`、`texinputs`、`preamble`、页面命令与 `block_mapping`，用 HypoDoc Markdown 输出 vsp-beamer 等主题的 PDF。见 [vsp-beamer 指南](Docs/vsp-beamer.md)。
 - **`tech` 是唯一内置幻灯片主题，也是默认主题**：直接加载随包的 VSP-Beamer `tutorial-tech`，`palette: dark|light` 选深浅两版；外部主题可在 `theme.json` 写 `"base": "tech"` 继承它。旧的内置幻灯片主题名不再接受。见 [主题与字体](Docs/themes-and-fonts.md#tech-主题)。
 - **`hypodoc audit`**：检查文字/图片越界、图片遮挡正文与空白页，可输出逐页 PNG 与 JSON（优先 `mutool`，降级到 Poppler）。
+- **tech 网页版按 PDF 排字**：`.table` 的 yaml 列宽（`width`、`weight`）、表宽与 `density` 在网页里同样生效，按 PDF 中 tblr 的算法分配列宽（以前网页会丢掉这些设置，各列等宽）。Latin Modern Sans/Mono 按字号选用与 PDF 相同的光学尺寸（8/9/10/12/17）。行内代码不跨行；段落、列表项或表格单元格的最后一行不会只剩一两个字；短单元格不折行。公式与周围正文同字号。
 - 诊断：`--strict` 对 2pt 以内的 `Overfull \hbox` 只警告（`LAYOUT_OVERFLOW_MINOR`）；新增 `UNDEFINED_REFERENCE`、`FLOAT_TOO_LARGE` 与页码定位；`--keep-temp` 保留构建目录。
 - 文档、Skill 重写；Skill 目录自包含，新增链接守卫测试与 Golden 场景矩阵测试。
 

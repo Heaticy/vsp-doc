@@ -5,14 +5,19 @@ inline scripts and styles, character references) and every local script and
 stylesheet it loads, except KaTeX, which draws with its own fonts. Each face
 keeps the characters of the page it has, as WOFF2:
 
-- Latin Modern Sans 10 Regular and Bold, Latin Modern Mono 10 Regular (the
-  PDF's code face; it has no Bold, so the one file serves both weights and the
-  browser never fakes a bold), plus printable ASCII for text typed later;
+- Latin Modern Sans Regular in each optical size, 8, 9, 10, 12 and 17, with
+  Bold 10, the only Bold (XeTeX sets Bold text of any size in it), and Latin
+  Modern Mono Regular 8, 9, 10 and 12 (the PDF's code face; it has no Bold, so
+  one file serves both weights and the browser never fakes a bold), plus
+  printable ASCII for text typed later. The tech deck's tech-type.js gives
+  each element the size the PDF would set it in;
 - Noto Sans CJK SC Regular and Bold, plus all CJK and full-width punctuation;
 - HypoDoc Symbols: ✗ (U+2717), which none of them has, drawn as the PDF draws it.
 
-``fonts/fonts.css`` declares each face with the ``unicode-range`` of its subset
-and the stacks ``--hypo-font-sans`` and ``--hypo-font-mono``. As the tech PDF
+``fonts/fonts.css`` declares each face with the ``unicode-range`` of its subset,
+one family per optical size (``HypoDoc LM Sans 9``), the stacks
+``--hypo-font-sans-N`` and ``--hypo-font-mono-N`` of each size and
+``--hypo-font-sans`` and ``--hypo-font-mono``, those of size 10. As the tech PDF
 does, the sans stack takes the middle dot · from Noto Sans CJK SC and quotes,
 dashes and the ellipsis from Latin Modern Sans; the mono stack keeps Latin
 Modern Mono's. The licence texts are copied alongside.
@@ -37,8 +42,8 @@ CJK_PUNCTUATION = frozenset((0xB7, 0x22C5))
 ALIASES = {0x22C5: 0xB7}
 CJK_EXTRA = frozenset((*range(0x3000, 0x3040), *range(0xFF00, 0xFFF0)))
 BALLOT_X = 0x2717
-SANS = '"HypoDoc LM Sans","HypoDoc Symbols","HypoDoc Noto Sans SC"'
-MONO = '"HypoDoc LM Mono","HypoDoc Symbols","HypoDoc Noto Sans SC"'
+SANS_SIZES = (8, 9, 10, 12, 17)
+MONO_SIZES = (8, 9, 10, 12)
 LICENSES = ("LICENSE-LatinModern-GUST.txt", "LICENSE-NotoSansCJK-OFL.txt")
 _SKIP_SOURCES = ("vendor/katex/",)
 
@@ -47,14 +52,21 @@ class WebFontsError(RuntimeError):
     pass
 
 
-# (family, CSS weight, output stem, how to find the source: TeX file name or fontconfig pattern)
+# (family, CSS weight, output stem, how to find the source: TeX file name or fontconfig pattern); a file
+# several families share (Bold 10) is written once.
 FACES = (
-    ("HypoDoc LM Sans", "400", "lmsans10-regular", ("kpse", "lmsans10-regular.otf")),
-    ("HypoDoc LM Sans", "700", "lmsans10-bold", ("kpse", "lmsans10-bold.otf")),
-    ("HypoDoc LM Mono", "400 700", "lmmono10-regular", ("kpse", "lmmono10-regular.otf")),
+    *((f"HypoDoc LM Sans {size}", weight, stem, ("kpse", stem + ".otf")) for size in SANS_SIZES
+      for weight, stem in (("400", f"lmsans{size}-regular"), ("700", "lmsans10-bold"))),
+    *((f"HypoDoc LM Mono {size}", "400 700", f"lmmono{size}-regular", ("kpse", f"lmmono{size}-regular.otf"))
+      for size in MONO_SIZES),
     ("HypoDoc Noto Sans SC", "400", "noto-sans-sc-regular", ("fc", "Noto Sans CJK SC:style=Regular")),
     ("HypoDoc Noto Sans SC", "700", "noto-sans-sc-bold", ("fc", "Noto Sans CJK SC:style=Bold")),
 )
+
+
+def _stack(family: str) -> str:
+    return f'"{family}","HypoDoc Symbols","HypoDoc Noto Sans SC"'
+
 _EXPECTED_NAMES = {"kpse": None, "fc": "Noto Sans CJK SC"}
 
 
@@ -196,21 +208,21 @@ def subset_fonts(index: Path | str) -> set[int]:
     used = page_characters(index)
     directory = index.parent / "fonts"
     directory.mkdir(parents=True, exist_ok=True)
-    rules, covered = [], set()
+    rules, covered, written = [], set(), {}
     for family, weight, stem, (kind, name) in FACES:
-        font = _load(kind, name)
-        if family == "HypoDoc Noto Sans SC":
-            wanted = (used - ASCII) | CJK_EXTRA
-        elif family == "HypoDoc LM Sans":
-            wanted = (used | ASCII) - CJK_PUNCTUATION
-        else:
-            wanted = used | ASCII
-        kept = _subset(font, wanted, directory / f"{stem}.woff2")
-        covered |= kept
-        rules.append((family, weight, stem, kept))
+        if stem not in written:
+            if family == "HypoDoc Noto Sans SC":
+                wanted = (used - ASCII) | CJK_EXTRA
+            elif family.startswith("HypoDoc LM Sans"):
+                wanted = (used | ASCII) - CJK_PUNCTUATION
+            else:
+                wanted = used | ASCII
+            written[stem] = _subset(_load(kind, name), wanted, directory / f"{stem}.woff2")
+            covered |= written[stem]
+        rules.append((family, weight, stem, written[stem]))
     if BALLOT_X in used and BALLOT_X not in covered:
         _ballot_font(directory / "symbols.woff2")
-        rules.insert(3, ("HypoDoc Symbols", "100 900", "symbols", {BALLOT_X}))
+        rules.insert(0, ("HypoDoc Symbols", "100 900", "symbols", {BALLOT_X}))
         covered.add(BALLOT_X)
     else:
         (directory / "symbols.woff2").unlink(missing_ok=True)
@@ -223,7 +235,10 @@ def subset_fonts(index: Path | str) -> set[int]:
             css.append(f'@font-face{{font-family:"{family}";src:url({stem}.woff2) format("woff2");'
                        f"font-weight:{weight};font-style:normal;font-display:block;"
                        f"unicode-range:{unicode_range(kept)}}}")
-    css.append(f":root{{--hypo-font-sans:{SANS},sans-serif;--hypo-font-mono:{MONO},monospace}}")
+    stacks = [f"--hypo-font-sans-{size}:{_stack(f'HypoDoc LM Sans {size}')},sans-serif" for size in SANS_SIZES]
+    stacks += [f"--hypo-font-mono-{size}:{_stack(f'HypoDoc LM Mono {size}')},monospace" for size in MONO_SIZES]
+    stacks += ["--hypo-font-sans:var(--hypo-font-sans-10)", "--hypo-font-mono:var(--hypo-font-mono-10)"]
+    css.append(":root{" + ";".join(stacks) + "}")
     (directory / "fonts.css").write_text("\n".join(css) + "\n", encoding="utf-8")
     licenses = Path(str(resources.files("hypodoc").joinpath("resources/web/fonts")))
     for name in LICENSES:
