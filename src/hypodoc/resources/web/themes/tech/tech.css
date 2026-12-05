@@ -38,7 +38,9 @@
   font-synthesis:style}
 
 /* ---- Type: body 10/12 pt; Regular and Bold ---- */
-body,.reveal,.reveal .slides{font-family:var(--tech-sans)}
+/* Chinese punctuation keeps its full em, as xeCJK sets it in the PDF: Chromium's default (text-spacing-trim:
+   normal) halves a closing mark before another one ("）。"), which WebKit and xeCJK do not. */
+body,.reveal,.reveal .slides{font-family:var(--tech-sans);text-spacing-trim:space-all}
 .reveal :is(h1,h2,h3,h4,h5,h6){font-family:var(--tech-sans);letter-spacing:0;text-transform:none;font-weight:700;text-shadow:none}
 .reveal :is(strong,b){font-weight:700;color:inherit}
 .reveal :is(em,i){font-style:italic}

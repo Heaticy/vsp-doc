@@ -165,6 +165,26 @@ def test_tech_type_keeps_last_lines_and_short_cells_together():
     assert state == {"kept": "y" * 12 + " z", "cell": True}
 
 
+@pytest.mark.skipif(_chromium() is None or shutil.which("fc-match") is None, reason="Chromium and fontconfig are required")
+def test_tech_sets_adjacent_chinese_punctuation_full_width_as_xecjk():
+    from importlib import resources
+    from urllib.parse import quote
+
+    if "NotoSansCJK" not in subprocess.run(["fc-match", "-f", "%{file}", "Noto Sans CJK SC"],
+                                            capture_output=True, text=True).stdout:
+        pytest.skip("Noto Sans CJK SC is not installed")
+    css = resources.files("hypodoc").joinpath("resources/web/themes/tech/tech.css").read_text(encoding="utf-8")
+    # six full ems, as in the PDF; Chromium's default spacing would halve the "）" before "。" (550 px)
+    page = ("<!doctype html><html><head><meta charset=utf-8><style>" + css
+            + ":root{--hypo-font-sans:'Noto Sans CJK SC'}span{font-size:100px;white-space:nowrap}</style></head>"
+            "<body><div class='reveal'><span id=a>（箭头）。卡</span></div><script>document.fonts.ready.then(()=>"
+            "{document.title=String(document.getElementById('a').getBoundingClientRect().width)})</script></body></html>")
+    result = subprocess.run([_chromium(), "--headless=new", "--no-sandbox", "--disable-gpu", "--virtual-time-budget=3000",
+                             "--dump-dom", "data:text/html;charset=utf-8," + quote(page)],
+                            capture_output=True, text=True, timeout=120)
+    assert float(re.search(r"<title>(.*?)</title>", result.stdout).group(1)) == pytest.approx(600, abs=1)
+
+
 @pytest.mark.skipif(shutil.which("xelatex") is None or shutil.which("pdftocairo") is None,
                     reason="xelatex and pdftocairo are required")
 def test_external_diagram_preamble_extends_the_tech_one(runner, cli_app, tmp_path):
